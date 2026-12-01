@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import {
   Image as ImageIcon,
   Layers,
   Plus,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { CATEGORIES } from '../../data/mockArtwork';
@@ -22,7 +23,8 @@ interface DraftProcessStep {
   title: string;
   description: string;
   type: 'sketch' | 'wip' | 'video';
-  mediaUrl: string;
+  mediaFile: File | null;
+  previewUrl: string | null;
   timestamp: string;
 }
 
@@ -41,13 +43,29 @@ export default function NewArtworkModal({
   const [technique, setTechnique] = useState('');
   const [dimensions, setDimensions] = useState('');
   const [price, setPrice] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
 
   const [steps, setSteps] = useState<DraftProcessStep[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
   if (!isOpen) return null;
+
+  const handleMainImageChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+
+    setImageFile(file);
+    setImagePreview(file ? URL.createObjectURL(file) : null);
+  };
 
   const handleAddStep = () => {
     setSteps((prev) => [
@@ -56,19 +74,24 @@ export default function NewArtworkModal({
         title: '',
         description: '',
         type: 'sketch',
-        mediaUrl: '',
+        mediaFile: null,
+        previewUrl: null,
         timestamp: new Date().toLocaleDateString('pt-BR'),
       },
     ]);
   };
 
   const handleRemoveStep = (index: number) => {
-    setSteps((prev) => prev.filter((_, idx) => idx !== index));
+    setSteps((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, idx) => idx !== index);
+    });
   };
 
   const handleStepChange = (
     index: number,
-    field: keyof DraftProcessStep,
+    field: 'title' | 'description' | 'type' | 'timestamp',
     value: string
   ) => {
     setSteps((prev) =>
@@ -78,14 +101,38 @@ export default function NewArtworkModal({
     );
   };
 
+  const handleStepFileChange = (
+    index: number,
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0] ?? null;
+    setSteps((prev) =>
+      prev.map((step, idx) => {
+        if (idx !== index) return step;
+        if (step.previewUrl) URL.revokeObjectURL(step.previewUrl);
+        return {
+          ...step,
+          mediaFile: file,
+          previewUrl: file ? URL.createObjectURL(file) : null,
+        };
+      })
+    );
+  };
+
   const resetForm = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    steps.forEach((step) => {
+      if (step.previewUrl) URL.revokeObjectURL(step.previewUrl);
+    });
+
     setTitle('');
     setDescription('');
     setCategory(AVAILABLE_CATEGORIES[0] || 'Pintura');
     setTechnique('');
     setDimensions('');
     setPrice('');
-    setImageUrl('');
+    setImageFile(null);
+    setImagePreview(null);
     setSteps([]);
     setErrorMessage(null);
   };
@@ -106,33 +153,54 @@ export default function NewArtworkModal({
       return;
     }
 
+    if (!imageFile) {
+      setErrorMessage('Selecione uma imagem principal para a obra.');
+      return;
+    }
+
+    const missingStepFile = steps.some((step) => !step.mediaFile);
+    if (missingStepFile) {
+      setErrorMessage(
+        'Envie o arquivo de imagem ou vídeo de todas as etapas adicionadas.'
+      );
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      const payload = {
-        title: title.trim(),
-        description: description.trim(),
-        category,
-        technique: technique.trim(),
-        dimensions: dimensions.trim(),
-        price: parsedPrice,
-        imageUrl: imageUrl.trim(),
-        creativeProcess: steps.map((step, idx) => ({
+      const formData = new FormData();
+      formData.append('title', title.trim());
+      formData.append('description', description.trim());
+      formData.append('category', category);
+      formData.append('technique', technique.trim());
+      formData.append('dimensions', dimensions.trim());
+      formData.append('price', String(parsedPrice));
+      formData.append('image', imageFile);
+
+      const serializedSteps = steps.map((step, idx) => {
+        if (step.mediaFile) {
+          formData.append('stepMedia', step.mediaFile);
+        }
+
+        return {
           title: step.title.trim(),
           description: step.description.trim(),
           type: step.type,
-          mediaUrl: step.mediaUrl.trim(),
           timestamp: step.timestamp.trim() || `Etapa ${idx + 1}`,
           order: idx,
-        })),
-      };
+          hasFile: Boolean(step.mediaFile),
+        };
+      });
+
+      formData.append('creativeProcess', JSON.stringify(serializedSteps));
 
       const response = await apiRequest<{
         message: string;
         artwork: Artwork;
       }>('/artworks', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: formData,
       });
 
       resetForm();
@@ -164,7 +232,10 @@ export default function NewArtworkModal({
       >
         <div className="px-4 py-3 border-bottom border-framer-subtle d-flex align-items-center justify-content-between">
           <div className="d-flex align-items-center gap-2">
-            <span className="badge rounded-pill bg-framer-surface text-framer border border-framer-subtle px-3 py-2 d-inline-flex align-items-center gap-1">
+            <span
+              id="new-artwork-modal-title"
+              className="badge rounded-pill bg-framer-surface text-framer border border-framer-subtle px-3 py-2 d-inline-flex align-items-center gap-1"
+            >
               <Sparkles size={14} />
               Publicar Nova Obra
             </span>
@@ -271,16 +342,35 @@ export default function NewArtworkModal({
               <div className="col-12">
                 <label className="form-label small fw-semibold d-flex align-items-center gap-1">
                   <ImageIcon size={14} className="text-framer" />
-                  URL da Imagem Principal da Obra *
+                  Imagem Principal da Obra *
                 </label>
                 <input
-                  type="url"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   className="form-control"
-                  placeholder="https://..."
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
+                  onChange={handleMainImageChange}
                   required
                 />
+                {imagePreview && (
+                  <div className="mt-2 d-flex align-items-center gap-3 p-2 rounded-3 border border-framer-subtle bg-framer-surface">
+                    <img
+                      src={imagePreview}
+                      alt="Pré-visualização da obra"
+                      className="rounded-2 object-fit-cover"
+                      style={{ width: '64px', height: '64px' }}
+                    />
+                    <div className="small text-secondary text-truncate">
+                      <div className="fw-semibold text-dark text-truncate">
+                        {imageFile?.name}
+                      </div>
+                      <span>
+                        {imageFile
+                          ? `${(imageFile.size / (1024 * 1024)).toFixed(2)} MB`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="col-12">
@@ -395,16 +485,27 @@ export default function NewArtworkModal({
                       </div>
 
                       <div className="col-12">
-                        <input
-                          type="url"
-                          className="form-control form-control-sm"
-                          placeholder="URL da foto ou vídeo desta etapa (https://...)"
-                          value={step.mediaUrl}
-                          onChange={(e) =>
-                            handleStepChange(index, 'mediaUrl', e.target.value)
-                          }
-                          required
-                        />
+                        <div className="input-group input-group-sm">
+                          <span className="input-group-text">
+                            <Upload size={13} />
+                          </span>
+                          <input
+                            type="file"
+                            accept={
+                              step.type === 'video'
+                                ? 'video/mp4,video/webm,video/quicktime'
+                                : 'image/jpeg,image/png,image/webp,image/gif'
+                            }
+                            className="form-control form-control-sm"
+                            onChange={(e) => handleStepFileChange(index, e)}
+                            required
+                          />
+                        </div>
+                        {step.mediaFile && (
+                          <small className="text-secondary d-block mt-1">
+                            Arquivo selecionado: {step.mediaFile.name}
+                          </small>
+                        )}
                       </div>
 
                       <div className="col-12">

@@ -8,6 +8,47 @@ import {
 } from '../schemas/artwork.schema';
 import { ZodError } from 'zod';
 
+type UploadedArtworkFiles = {
+  image?: Express.Multer.File[];
+  stepMedia?: Express.Multer.File[];
+};
+
+function buildFileUrl(req: Request, filename: string): string {
+  const protocol = req.protocol;
+  const host = req.get('host');
+  return `${protocol}://${host}/uploads/${filename}`;
+}
+
+function parseCreativeProcessBody(
+  req: Request,
+  rawSteps: unknown,
+  stepFiles: Express.Multer.File[]
+) {
+  if (rawSteps === undefined) return undefined;
+
+  const parsedSteps =
+    typeof rawSteps === 'string' ? JSON.parse(rawSteps) : rawSteps;
+
+  if (!Array.isArray(parsedSteps)) {
+    return parsedSteps;
+  }
+
+  let fileCursor = 0;
+
+  return parsedSteps.map((step: any) => {
+    // Se a etapa veio acompanhada de um arquivo novo, consome o próximo arquivo de stepMedia
+    if (step.hasFile && stepFiles[fileCursor]) {
+      const file = stepFiles[fileCursor++];
+      return {
+        ...step,
+        mediaUrl: buildFileUrl(req, file.filename),
+      };
+    }
+
+    return step;
+  });
+}
+
 function formatArtworkResponse(artwork: any) {
   const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
     artwork.artist.name
@@ -164,7 +205,30 @@ export class ArtworkController {
   async create(req: Request, res: Response) {
     try {
       const artistId = req.user!.userId;
-      const data = createArtworkSchema.parse(req.body);
+      const files = (req.files as UploadedArtworkFiles) || {};
+
+      const mainImageFile = files.image?.[0];
+      const stepFiles = files.stepMedia ?? [];
+
+      const imageUrl = mainImageFile
+        ? buildFileUrl(req, mainImageFile.filename)
+        : req.body.imageUrl;
+
+      const creativeProcess = parseCreativeProcessBody(
+        req,
+        req.body.creativeProcess,
+        stepFiles
+      );
+
+      const rawPayload = {
+        ...req.body,
+        price:
+          req.body.price !== undefined ? Number(req.body.price) : undefined,
+        imageUrl,
+        ...(creativeProcess !== undefined && { creativeProcess }),
+      };
+
+      const data = createArtworkSchema.parse(rawPayload);
 
       const artwork = await prisma.artwork.create({
         data: {
@@ -210,6 +274,9 @@ export class ArtworkController {
       if (error instanceof ZodError) {
         return res.status(400).json({ message: 'Dados inválidos.', errors: error.errors });
       }
+      if (error instanceof SyntaxError) {
+        return res.status(400).json({ message: 'Formato inválido nas etapas do processo criativo.' });
+      }
       return res.status(500).json({ message: 'Erro ao cadastrar obra.' });
     }
   }
@@ -218,7 +285,33 @@ export class ArtworkController {
     try {
       const id = String(req.params.id);
       const artistId = req.user!.userId;
-      const data = updateArtworkSchema.parse(req.body);
+      const files = (req.files as UploadedArtworkFiles) || {};
+
+      const mainImageFile = files.image?.[0];
+      const stepFiles = files.stepMedia ?? [];
+
+      const imageUrl = mainImageFile
+        ? buildFileUrl(req, mainImageFile.filename)
+        : req.body.imageUrl;
+
+      const creativeProcess = parseCreativeProcessBody(
+        req,
+        req.body.creativeProcess,
+        stepFiles
+      );
+
+      const rawPayload = {
+        ...req.body,
+        ...(req.body.price !== undefined && { price: Number(req.body.price) }),
+        ...(req.body.isAvailable !== undefined && {
+          isAvailable:
+            req.body.isAvailable === true || req.body.isAvailable === 'true',
+        }),
+        ...(imageUrl !== undefined && { imageUrl }),
+        ...(creativeProcess !== undefined && { creativeProcess }),
+      };
+
+      const data = updateArtworkSchema.parse(rawPayload);
 
       const existingArtwork = await prisma.artwork.findUnique({ where: { id } });
 
@@ -283,6 +376,9 @@ export class ArtworkController {
       if (error instanceof ZodError) {
         return res.status(400).json({ message: 'Dados inválidos.', errors: error.errors });
       }
+      if (error instanceof SyntaxError) {
+        return res.status(400).json({ message: 'Formato inválido nas etapas do processo criativo.' });
+      }
       return res.status(500).json({ message: 'Erro ao atualizar obra.' });
     }
   }
@@ -291,7 +387,18 @@ export class ArtworkController {
     try {
       const id = String(req.params.id);
       const artistId = req.user!.userId;
-      const stepData = creativeStepSchema.parse(req.body);
+      const files = (req.files as UploadedArtworkFiles) || {};
+      const stepFile = files.stepMedia?.[0] ?? files.image?.[0];
+
+      const rawStep = {
+        ...req.body,
+        ...(req.body.order !== undefined && { order: Number(req.body.order) }),
+        mediaUrl: stepFile
+          ? buildFileUrl(req, stepFile.filename)
+          : req.body.mediaUrl,
+      };
+
+      const stepData = creativeStepSchema.parse(rawStep);
 
       const artwork = await prisma.artwork.findUnique({
         where: { id },

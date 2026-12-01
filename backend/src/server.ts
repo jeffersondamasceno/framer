@@ -3,6 +3,7 @@ import cors from 'cors';
 import { authRoutes } from './routes/auth.routes';
 import { userRoutes } from './routes/user.routes';
 import { artworkRoutes } from './routes/artwork.routes';
+import { UPLOADS_DIR } from './middlewares/upload.middleware';
 
 const app = express();
 
@@ -12,6 +13,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'Framer API' });
