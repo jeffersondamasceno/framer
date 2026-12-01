@@ -10,6 +10,7 @@ import CatalogFilters from '../components/home/CatalogFilters';
 import ArtworkCard from '../components/home/ArtworkCard';
 import CreativeProcessModal from '../components/home/CreativeProcessModal';
 import NewArtworkModal from '../components/home/NewArtworkModal';
+import DeleteArtworkModal from '../components/home/DeleteArtworkModal';
 import CartDrawer from '../components/home/CartDrawer';
 import ArtistChatModal from '../components/home/ArtistChatModal';
 import HomeFooter from '../components/home/HomeFooter';
@@ -20,6 +21,7 @@ import {
   type AuthResponse,
   type AuthUser,
 } from '../services/api';
+import { deleteArtwork, listArtworks } from '../services/artwork.service';
 import '../styles/home.css';
 
 interface HomePageProps {
@@ -38,6 +40,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [isLoadingArtworks, setIsLoadingArtworks] = useState<boolean>(false);
 
   const [isNewArtworkOpen, setIsNewArtworkOpen] = useState<boolean>(false);
+  const [artworkToDelete, setArtworkToDelete] = useState<Artwork | null>(null);
+  const [isDeletingArtwork, setIsDeletingArtwork] = useState<boolean>(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todas');
@@ -89,8 +93,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   useEffect(() => {
     setIsLoadingArtworks(true);
-    apiRequest<{ artworks: Artwork[] }>('/artworks')
-      .then(({ artworks: fetchedArtworks }) => {
+    listArtworks()
+      .then((fetchedArtworks) => {
         if (fetchedArtworks.length > 0) {
           setArtworks(fetchedArtworks);
         }
@@ -102,6 +106,15 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         setIsLoadingArtworks(false);
       });
   }, []);
+
+  const isArtworkOwner = (artwork: Artwork): boolean => {
+    return Boolean(
+      isAuthenticated &&
+        userRole === 'artista' &&
+        currentUser &&
+        artwork.artistId === currentUser.id
+    );
+  };
 
   const handleOpenAuth = () => {
     if (onNavigateToAuth) {
@@ -157,6 +170,35 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       return [newArtwork, ...withoutMocks];
     });
     showToast(`Obra "${newArtwork.title}" publicada com sucesso!`);
+  };
+
+  const handleConfirmDeleteArtwork = async () => {
+    if (!artworkToDelete) return;
+
+    try {
+      setIsDeletingArtwork(true);
+      const response = await deleteArtwork(artworkToDelete.id);
+
+      setArtworks((prev) =>
+        prev.filter((item) => item.id !== artworkToDelete.id)
+      );
+      setCart((prev) =>
+        prev.filter((item) => item.artwork.id !== artworkToDelete.id)
+      );
+
+      if (selectedArtwork?.id === artworkToDelete.id) {
+        setSelectedArtwork(null);
+      }
+
+      showToast(response.message || 'Obra removida com sucesso.');
+      setArtworkToDelete(null);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Erro ao remover a obra.'
+      );
+    } finally {
+      setIsDeletingArtwork(false);
+    }
   };
 
   const filteredArtworks = useMemo(() => {
@@ -335,9 +377,11 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
               <div key={artwork.id} className="col-12 col-sm-6 col-lg-3">
                 <ArtworkCard
                   artwork={artwork}
+                  isOwner={isArtworkOwner(artwork)}
                   onOpenProcess={setSelectedArtwork}
                   onOpenChat={handleOpenChat}
                   onAddToCart={handleAddToCart}
+                  onDeleteRequest={setArtworkToDelete}
                 />
               </div>
             ))}
@@ -353,9 +397,18 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
       <CreativeProcessModal
         artwork={selectedArtwork}
+        isOwner={selectedArtwork ? isArtworkOwner(selectedArtwork) : false}
         onClose={() => setSelectedArtwork(null)}
         onOpenChat={handleOpenChat}
         onAddToCart={handleAddToCart}
+        onDeleteRequest={setArtworkToDelete}
+      />
+
+      <DeleteArtworkModal
+        artwork={artworkToDelete}
+        isDeleting={isDeletingArtwork}
+        onConfirm={handleConfirmDeleteArtwork}
+        onCancel={() => setArtworkToDelete(null)}
       />
 
       <CartDrawer

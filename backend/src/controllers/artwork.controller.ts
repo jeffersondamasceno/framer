@@ -1,5 +1,8 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { UPLOADS_DIR } from '../middlewares/upload.middleware';
 import {
   createArtworkSchema,
   listArtworksQuerySchema,
@@ -19,6 +22,19 @@ function buildFileUrl(req: Request, filename: string): string {
   return `${protocol}://${host}/uploads/${filename}`;
 }
 
+async function removeUploadedFileByUrl(fileUrl: string): Promise<void> {
+  try {
+    const parsedUrl = new URL(fileUrl);
+    if (!parsedUrl.pathname.startsWith('/uploads/')) return;
+
+    const filename = path.basename(parsedUrl.pathname);
+    const filePath = path.join(UPLOADS_DIR, filename);
+    await fs.unlink(filePath);
+  } catch {
+    // Ignora caso seja uma URL externa ou o arquivo já tenha sido removido
+  }
+}
+
 function parseCreativeProcessBody(
   req: Request,
   rawSteps: unknown,
@@ -36,7 +52,6 @@ function parseCreativeProcessBody(
   let fileCursor = 0;
 
   return parsedSteps.map((step: any) => {
-    // Se a etapa veio acompanhada de um arquivo novo, consome o próximo arquivo de stepMedia
     if (step.hasFile && stepFiles[fileCursor]) {
       const file = stepFiles[fileCursor++];
       return {
@@ -447,7 +462,14 @@ export class ArtworkController {
       const id = String(req.params.id);
       const artistId = req.user!.userId;
 
-      const existingArtwork = await prisma.artwork.findUnique({ where: { id } });
+      const existingArtwork = await prisma.artwork.findUnique({
+        where: { id },
+        include: {
+          creativeProcess: {
+            select: { mediaUrl: true },
+          },
+        },
+      });
 
       if (!existingArtwork) {
         return res.status(404).json({ message: 'Obra não encontrada.' });
@@ -458,6 +480,12 @@ export class ArtworkController {
       }
 
       await prisma.artwork.delete({ where: { id } });
+
+      const urlsToRemove = [
+        existingArtwork.imageUrl,
+        ...existingArtwork.creativeProcess.map((step) => step.mediaUrl),
+      ];
+      await Promise.all(urlsToRemove.map(removeUploadedFileByUrl));
 
       return res.json({ message: 'Obra removida com sucesso.' });
     } catch (error) {

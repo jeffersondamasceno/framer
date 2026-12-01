@@ -1,18 +1,22 @@
-import { Layers, MessageCircle, ShoppingBag } from 'lucide-react';
+import { Layers, MessageCircle, ShoppingBag, Trash2 } from 'lucide-react';
 import type { Artwork } from '../../types/artwork';
 
 interface ArtworkCardProps {
   artwork: Artwork;
+  isOwner?: boolean;
   onOpenProcess: (artwork: Artwork) => void;
   onOpenChat: (artwork: Artwork) => void;
   onAddToCart: (artwork: Artwork) => void;
+  onDeleteRequest?: (artwork: Artwork) => void;
 }
 
 function ArtworkCard({
   artwork,
+  isOwner = false,
   onOpenProcess,
   onOpenChat,
   onAddToCart,
+  onDeleteRequest,
 }: ArtworkCardProps) {
   return (
     <article className="framer-card h-100 d-flex flex-column">
@@ -81,25 +85,39 @@ function ArtworkCard({
               Processo
             </button>
 
-            <button
-              type="button"
-              onClick={() => onOpenChat(artwork)}
-              className="btn btn-sm btn-framer-outline rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
-              title="Enviar mensagem ao artista"
-              aria-label={`Enviar mensagem para ${artwork.artistName}`}
-            >
-              <MessageCircle size={15} />
-            </button>
+            {isOwner ? (
+              <button
+                type="button"
+                onClick={() => onDeleteRequest?.(artwork)}
+                className="btn btn-sm btn-outline-danger rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
+                title="Excluir obra"
+                aria-label={`Excluir obra ${artwork.title}`}
+              >
+                <Trash2 size={15} />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenChat(artwork)}
+                  className="btn btn-sm btn-framer-outline rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
+                  title="Enviar mensagem ao artista"
+                  aria-label={`Enviar mensagem para ${artwork.artistName}`}
+                >
+                  <MessageCircle size={15} />
+                </button>
 
-            <button
-              type="button"
-              onClick={() => onAddToCart(artwork)}
-              className="btn btn-sm btn-framer rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
-              title="Adicionar ao carrinho"
-              aria-label={`Adicionar ${artwork.title} ao carrinho`}
-            >
-              <ShoppingBag size={15} />
-            </button>
+                <button
+                  type="button"
+                  onClick={() => onAddToCart(artwork)}
+                  className="btn btn-sm btn-framer rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
+                  title="Adicionar ao carrinho"
+                  aria-label={`Adicionar ${artwork.title} ao carrinho`}
+                >
+                  <ShoppingBag size={15} />
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
