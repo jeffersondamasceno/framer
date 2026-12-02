@@ -22,6 +22,12 @@ import {
   type AuthUser,
 } from '../services/api';
 import { deleteArtwork, listArtworks } from '../services/artwork.service';
+import {
+  addItemToCart,
+  loadUserCart,
+  removeItemFromCart,
+  saveUserCart,
+} from '../services/cart.service';
 import '../styles/home.css';
 
 interface HomePageProps {
@@ -83,11 +89,14 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         setCurrentUser(user);
         setUserRole(user.role);
         setIsAuthenticated(true);
+        setCart(loadUserCart(user.id));
       })
       .catch(() => {
         localStorage.removeItem(TOKEN_KEY);
         setCurrentUser(null);
         setIsAuthenticated(false);
+        setCart([]);
+        setIsCartOpen(false);
       });
   }, []);
 
@@ -128,6 +137,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setCurrentUser(data.user);
     setUserRole(data.user.role);
     setIsAuthenticated(true);
+    setCart(loadUserCart(data.user.id));
+    setIsCartOpen(false);
     setShowAuthModal(false);
     showToast(`Bem-vindo(a), ${data.user.name}!`);
   };
@@ -137,6 +148,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setCurrentUser(null);
     setIsAuthenticated(false);
     setUserRole('comprador');
+    setCart([]);
+    setIsCartOpen(false);
     showToast('Você saiu da sua conta.');
   };
 
@@ -182,9 +195,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       setArtworks((prev) =>
         prev.filter((item) => item.id !== artworkToDelete.id)
       );
-      setCart((prev) =>
-        prev.filter((item) => item.artwork.id !== artworkToDelete.id)
-      );
+      updateCart((prev) => removeItemFromCart(prev, artworkToDelete.id));
 
       if (selectedArtwork?.id === artworkToDelete.id) {
         setSelectedArtwork(null);
@@ -222,31 +233,33 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     onlyDocumentedProcess,
   ]);
 
+  const updateCart = (updater: (prev: CartItem[]) => CartItem[]) => {
+    const next = updater(cart);
+    setCart(next);
+    if (currentUser) {
+      saveUserCart(currentUser.id, next);
+    }
+  };
+
   const handleAddToCart = (artwork: Artwork) => {
     if (!isAuthenticated) {
       showToast('Faça login ou cadastre-se para adicionar obras ao carrinho.');
       return;
     }
-    if (currentUser && artwork.artistId === currentUser.id) {
+    if (!currentUser) {
+      showToast('Aguarde o carregamento da sua conta e tente novamente.');
+      return;
+    }
+    if (artwork.artistId === currentUser.id) {
       showToast('Você não pode adicionar sua própria obra ao carrinho.');
       return;
     }
-    setCart((prev) => {
-      const existing = prev.find((item) => item.artwork.id === artwork.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.artwork.id === artwork.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      return [...prev, { artwork, quantity: 1 }];
-    });
+    updateCart((prev) => addItemToCart(prev, artwork));
     showToast(`"${artwork.title}" adicionada ao carrinho.`);
   };
 
   const handleRemoveFromCart = (artworkId: string) => {
-    setCart((prev) => prev.filter((item) => item.artwork.id !== artworkId));
+    updateCart((prev) => removeItemFromCart(prev, artworkId));
   };
 
   const handleOpenChat = (artwork: Artwork) => {
@@ -419,7 +432,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onRemoveItem={handleRemoveFromCart}
         onCheckout={() => {
           setIsCartOpen(false);
-          setCart([]);
+          updateCart(() => []);
           showToast(
             'Pedido registrado com sucesso! Redirecionando para pagamento (RF06)...'
           );
