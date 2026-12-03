@@ -15,6 +15,7 @@ import CartDrawer from '../components/home/CartDrawer';
 import ArtistChatModal from '../components/home/ArtistChatModal';
 import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
+import CheckoutPage from './CheckoutPage';
 import {
   apiRequest,
   TOKEN_KEY,
@@ -58,6 +59,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const [chatTarget, setChatTarget] = useState<Artwork | null>(null);
   const [chatMessage, setChatMessage] = useState('');
@@ -150,6 +152,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setUserRole('comprador');
     setCart([]);
     setIsCartOpen(false);
+    setIsCheckoutOpen(false);
     showToast('Você saiu da sua conta.');
   };
 
@@ -293,6 +296,22 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     return <AuthPage onAuthSuccess={handleAuthSuccess} />;
   }
 
+  if (isCheckoutOpen) {
+    return (
+      <CheckoutPage
+        items={cart}
+        total={cartTotal}
+        currentUser={currentUser}
+        onBackToHome={() => setIsCheckoutOpen(false)}
+        onRemoveItem={handleRemoveFromCart}
+        onPaymentSuccess={(order) => {
+          updateCart(() => []);
+          showToast(`Pedido ${order.orderNumber} confirmado (simulação)!`);
+        }}
+      />
+    );
+  }
+
   return (
     <div id="top" className="framer-page d-flex flex-column">
       {toastMessage && (
@@ -432,10 +451,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onRemoveItem={handleRemoveFromCart}
         onCheckout={() => {
           setIsCartOpen(false);
-          updateCart(() => []);
-          showToast(
-            'Pedido registrado com sucesso! Redirecionando para pagamento (RF06)...'
-          );
+          setIsCheckoutOpen(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
 
