@@ -16,6 +16,8 @@ import ArtistChatModal from '../components/home/ArtistChatModal';
 import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
 import CheckoutPage from './CheckoutPage';
+import ModeratorPage from './ModeratorPage';
+import { MOCK_MODERATOR_NOTIFICATIONS } from '../data/mockModeration';
 import {
   apiRequest,
   TOKEN_KEY,
@@ -60,6 +62,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isModeratorOpen, setIsModeratorOpen] = useState(false);
+  const [moderatorFocusId, setModeratorFocusId] = useState<string | null>(null);
 
   const [chatTarget, setChatTarget] = useState<Artwork | null>(null);
   const [chatMessage, setChatMessage] = useState('');
@@ -286,6 +290,12 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       ?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handleOpenModerator = (submissionId?: string) => {
+    setModeratorFocusId(submissionId ?? null);
+    setIsModeratorOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const cartTotal = cart.reduce(
     (acc, item) => acc + item.artwork.price * item.quantity,
     0
@@ -294,6 +304,27 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   if (showAuthModal) {
     return <AuthPage onAuthSuccess={handleAuthSuccess} />;
+  }
+
+  if (isModeratorOpen) {
+    return (
+      <>
+        {toastMessage && (
+          <div
+            className="position-fixed bottom-0 end-0 m-4 px-4 py-3 rounded-3 shadow-lg bg-dark text-white d-flex align-items-center gap-2"
+            style={{ zIndex: 1080 }}
+          >
+            <CheckCircle2 size={18} className="text-success" />
+            <span className="small fw-medium">{toastMessage}</span>
+          </div>
+        )}
+        <ModeratorPage
+          initialSubmissionId={moderatorFocusId}
+          onBackToHome={() => setIsModeratorOpen(false)}
+          onShowToast={showToast}
+        />
+      </>
+    );
   }
 
   if (isCheckoutOpen) {
@@ -329,6 +360,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         userRole={userRole}
         searchQuery={searchQuery}
         cartCount={cartCount}
+        moderatorNotifications={MOCK_MODERATOR_NOTIFICATIONS}
         onSearchChange={setSearchQuery}
         onLogin={handleOpenAuth}
         onLogout={handleLogout}
@@ -345,6 +377,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           setIsNewArtworkOpen(true);
         }}
         onOpenCart={() => setIsCartOpen(true)}
+        onOpenModerator={handleOpenModerator}
       />
 
       <HeroBanner

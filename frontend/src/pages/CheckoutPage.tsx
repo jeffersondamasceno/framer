@@ -454,7 +454,6 @@ function CheckoutPage({
           <form onSubmit={handleSubmit} noValidate>
             <div className="row g-4 align-items-start">
               <div className="col-12 col-lg-7 d-flex flex-column gap-4">
-                {/* 1. Informações Pessoais */}
                 <section className="bg-white rounded-4 border border-framer-subtle p-4 shadow-sm">
                   <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-framer-subtle">
                     <User size={19} className="text-framer" />
@@ -568,7 +567,6 @@ function CheckoutPage({
                   </div>
                 </section>
 
-                {/* 2. Endereço de Entrega */}
                 <section className="bg-white rounded-4 border border-framer-subtle p-4 shadow-sm">
                   <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-framer-subtle">
                     <MapPin size={19} className="text-framer" />
@@ -757,7 +755,6 @@ function CheckoutPage({
                   </div>
                 </section>
 
-                {/* 3. Método de Pagamento */}
                 <section className="bg-white rounded-4 border border-framer-subtle p-4 shadow-sm">
                   <div className="d-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-framer-subtle">
                     <div className="d-flex align-items-center gap-2">
@@ -1008,7 +1005,6 @@ function CheckoutPage({
                 </section>
               </div>
 
-              {/* Resumo do Pedido */}
               <div className="col-12 col-lg-5">
                 <aside
                   className="bg-white rounded-4 border border-framer-subtle p-4 shadow-sm sticky-lg-top"

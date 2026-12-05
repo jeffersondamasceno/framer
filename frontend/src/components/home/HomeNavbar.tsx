@@ -1,16 +1,20 @@
-import { LogOut, Plus, Search, ShoppingBag, User } from 'lucide-react';
+import { LogOut, Plus, Search, ShieldCheck, ShoppingBag, User } from 'lucide-react';
+import type { ModeratorNotification } from '../../types/moderation';
+import ModeratorNotificationBell from '../moderation/ModeratorNotificationBell';
 
 interface HomeNavbarProps {
   isAuthenticated: boolean;
   userRole: 'comprador' | 'artista';
   searchQuery: string;
   cartCount: number;
+  moderatorNotifications: ModeratorNotification[];
   onSearchChange: (value: string) => void;
   onLogin: () => void;
   onLogout: () => void;
   onRoleChange: (role: 'comprador' | 'artista') => void;
   onNewArtworkClick: () => void;
   onOpenCart: () => void;
+  onOpenModerator: (submissionId?: string) => void;
 }
 
 function HomeNavbar({
@@ -18,12 +22,14 @@ function HomeNavbar({
   userRole,
   searchQuery,
   cartCount,
+  moderatorNotifications,
   onSearchChange,
   onLogin,
   onLogout,
   onRoleChange,
   onNewArtworkClick,
   onOpenCart,
+  onOpenModerator,
 }: HomeNavbarProps) {
   return (
     <header className="sticky-top framer-navbar">
@@ -56,6 +62,21 @@ function HomeNavbar({
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            <ModeratorNotificationBell
+              notifications={moderatorNotifications}
+              onOpenModerator={onOpenModerator}
+            />
+
+            <button
+              type="button"
+              onClick={() => onOpenModerator()}
+              className="btn btn-sm btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+              title="Abrir painel visual do moderador"
+            >
+              <ShieldCheck size={16} className="text-framer" />
+              <span className="d-none d-lg-inline">Moderação</span>
+            </button>
+
             {!isAuthenticated ? (
               <>
                 <button
