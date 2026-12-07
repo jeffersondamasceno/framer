@@ -5,18 +5,22 @@ interface CatalogFiltersProps {
   selectedCategory: string;
   maxPrice: number;
   onlyDocumentedProcess: boolean;
+  onlyVerifiedSeal: boolean;
   onSelectCategory: (category: string) => void;
   onMaxPriceChange: (price: number) => void;
   onToggleDocumentedProcess: (checked: boolean) => void;
+  onToggleVerifiedSeal: (checked: boolean) => void;
 }
 
 function CatalogFilters({
   selectedCategory,
   maxPrice,
   onlyDocumentedProcess,
+  onlyVerifiedSeal,
   onSelectCategory,
   onMaxPriceChange,
   onToggleDocumentedProcess,
+  onToggleVerifiedSeal,
 }: CatalogFiltersProps) {
   return (
     <section id="vitrine-filtros" className="mb-4">
@@ -74,7 +78,23 @@ function CatalogFilters({
               htmlFor="documentedOnly"
               className="form-check-label small fw-semibold text-dark"
             >
-              Apenas com processo documentado
+              Com processo documentado
+            </label>
+          </div>
+
+          <div className="form-check mb-0">
+            <input
+              id="verifiedSealOnly"
+              type="checkbox"
+              className="form-check-input framer-check"
+              checked={onlyVerifiedSeal}
+              onChange={(e) => onToggleVerifiedSeal(e.target.checked)}
+            />
+            <label
+              htmlFor="verifiedSealOnly"
+              className="form-check-label small fw-semibold text-dark"
+            >
+              Com selo Anti-IA
             </label>
           </div>
         </div>

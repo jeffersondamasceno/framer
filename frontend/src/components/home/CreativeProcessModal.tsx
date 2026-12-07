@@ -4,6 +4,8 @@ import {
   Image as ImageIcon,
   Layers,
   MessageCircle,
+  ShieldAlert,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   X,
@@ -28,6 +30,9 @@ function CreativeProcessModal({
   onDeleteRequest,
 }: CreativeProcessModalProps) {
   if (!artwork) return null;
+
+  const hasHumanAuthorshipSeal =
+    artwork.hasHumanAuthorshipSeal ?? artwork.moderationStatus === 'approved';
 
   return (
     <div
@@ -77,6 +82,44 @@ function CreativeProcessModal({
               </p>
               <p className="small text-secondary mb-3">{artwork.description}</p>
 
+              {hasHumanAuthorshipSeal && (
+                <div className="p-3 rounded-3 bg-success-subtle border border-success-subtle text-success-emphasis small mb-3">
+                  <div className="fw-bold d-flex align-items-center gap-1 mb-1">
+                    <ShieldCheck size={15} />
+                    <span>Selo Anti-IA: Muito provavelmente não é feita por IA</span>
+                  </div>
+                  <p className="mb-0">
+                    A moderação verificou as etapas do processo artístico enviadas
+                    e atestou fortes indícios de autoria humana.
+                  </p>
+                </div>
+              )}
+
+              {isOwner &&
+                !hasHumanAuthorshipSeal &&
+                artwork.moderationStatus && (
+                  <div className="p-3 rounded-3 bg-framer-surface border border-framer-subtle small mb-3">
+                    <div className="fw-bold text-dark d-flex align-items-center gap-1 mb-1">
+                      <ShieldAlert size={15} className="text-framer" />
+                      <span>
+                        {artwork.moderationStatus === 'pending'
+                          ? 'Selo Anti-IA em análise pela moderação'
+                          : artwork.moderationStatus === 'changes_requested'
+                            ? 'Moderação solicitou mais provas do processo'
+                            : 'Selo Anti-IA não concedido nesta análise'}
+                      </span>
+                    </div>
+                    {artwork.moderationNote && (
+                      <p className="text-secondary mb-1">
+                        {artwork.moderationNote}
+                      </p>
+                    )}
+                    <small className="text-secondary d-block">
+                      Sua obra continua visível normalmente na vitrine.
+                    </small>
+                  </div>
+                )}
+
               <div className="bg-framer-surface rounded-3 p-3 small">
                 <div className="d-flex justify-content-between mb-1">
                   <span className="text-secondary">Técnica:</span>
@@ -115,12 +158,23 @@ function CreativeProcessModal({
 
                     <h6 className="fw-bold mb-1">{step.title}</h6>
                     <p className="small text-secondary mb-2">{step.description}</p>
-                    <img
-                      src={step.mediaUrl}
-                      alt={step.title}
-                      className="w-100 rounded-2 object-fit-cover"
-                      style={{ height: '150px' }}
-                    />
+                    {step.type === 'video' &&
+                    /\.(mp4|webm|mov|quicktime)(\?.*)?$/i.test(step.mediaUrl) ? (
+                      <video
+                        src={step.mediaUrl}
+                        controls
+                        preload="metadata"
+                        className="w-100 rounded-2 bg-dark"
+                        style={{ height: '180px', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <img
+                        src={step.mediaUrl}
+                        alt={step.title}
+                        className="w-100 rounded-2 object-fit-cover"
+                        style={{ height: '150px' }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

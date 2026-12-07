@@ -4,7 +4,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'comprador' | 'artista';
+  role: 'comprador' | 'artista' | 'moderador';
 }
 
 export interface AuthResponse {

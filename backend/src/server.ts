@@ -3,6 +3,7 @@ import cors from 'cors';
 import { authRoutes } from './routes/auth.routes';
 import { userRoutes } from './routes/user.routes';
 import { artworkRoutes } from './routes/artwork.routes';
+import { moderationRoutes } from './routes/moderation.routes';
 import { UPLOADS_DIR } from './middlewares/upload.middleware';
 
 const app = express();
@@ -22,6 +23,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/artworks', artworkRoutes);
+app.use('/api/moderation', moderationRoutes);
 
 const PORT = Number(process.env.PORT) || 3333;
 app.listen(PORT, '0.0.0.0', () => {

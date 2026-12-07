@@ -10,6 +10,7 @@ interface SubmissionQueueProps {
   selectedId: string;
   statusFilter: QueueStatusFilter;
   searchQuery: string;
+  isLoading?: boolean;
   onSelectSubmission: (id: string) => void;
   onStatusFilterChange: (filter: QueueStatusFilter) => void;
   onSearchChange: (value: string) => void;
@@ -18,6 +19,7 @@ interface SubmissionQueueProps {
 const FILTER_OPTIONS: { id: QueueStatusFilter; label: string }[] = [
   { id: 'all', label: 'Todas' },
   { id: 'pending', label: 'Pendentes' },
+  { id: 'changes_requested', label: 'Mais Provas' },
   { id: 'approved', label: 'Aprovadas' },
   { id: 'rejected', label: 'Rejeitadas' },
 ];
@@ -27,33 +29,22 @@ function SubmissionQueue({
   selectedId,
   statusFilter,
   searchQuery,
+  isLoading = false,
   onSelectSubmission,
   onStatusFilterChange,
   onSearchChange,
 }: SubmissionQueueProps) {
-  const filteredSubmissions = submissions.filter((item) => {
-    const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
-    const query = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !query ||
-      item.title.toLowerCase().includes(query) ||
-      item.artistName.toLowerCase().includes(query) ||
-      item.category.toLowerCase().includes(query);
-
-    return matchesStatus && matchesQuery;
-  });
-
   return (
     <aside className="bg-white rounded-4 border border-framer-subtle p-3 p-md-4 shadow-sm h-100 d-flex flex-column">
       <div className="d-flex align-items-center justify-content-between mb-3">
         <div>
           <h2 className="h5 framer-serif fw-bold mb-0">Obras Recebidas</h2>
           <small className="text-secondary">
-            Selecione uma submissão para verificar as etapas
+            Selecione uma obra para analisar as etapas
           </small>
         </div>
         <span className="badge rounded-pill bg-framer-surface text-dark border border-framer-subtle px-2.5 py-2">
-          {filteredSubmissions.length}
+          {submissions.length}
         </span>
       </div>
 
@@ -91,17 +82,23 @@ function SubmissionQueue({
       </div>
 
       <div className="framer-queue-list d-flex flex-column gap-2 pe-1">
-        {filteredSubmissions.length === 0 ? (
+        {isLoading && submissions.length === 0 ? (
+          <div className="text-center py-5 px-3 bg-framer-surface rounded-3 border border-framer-subtle">
+            <div className="spinner-border spinner-border-sm text-framer mb-2" role="status" />
+            <p className="small text-secondary mb-0">Carregando submissões...</p>
+          </div>
+        ) : submissions.length === 0 ? (
           <div className="text-center py-5 px-3 bg-framer-surface rounded-3 border border-framer-subtle">
             <p className="small fw-semibold mb-1 text-dark">
               Nenhuma submissão encontrada
             </p>
             <small className="text-secondary">
-              Ajuste o filtro ou a busca para visualizar outras obras.
+              Quando artistas publicarem obras ou você ajustar o filtro, elas
+              aparecerão aqui.
             </small>
           </div>
         ) : (
-          filteredSubmissions.map((item) => {
+          submissions.map((item) => {
             const isSelected = item.id === selectedId;
             const statusMeta = getModerationStatusMeta(item.status);
             const StatusIcon = statusMeta.icon;

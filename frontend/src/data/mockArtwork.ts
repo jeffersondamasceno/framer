@@ -17,6 +17,8 @@ export const MOCK_ARTWORKS: Artwork[] = [
     dimensions: '28cm x 16cm',
     technique: 'Modelagem manual (pinching) e queima em forno elétrico',
     hasDocumentedProcess: true,
+    moderationStatus: 'approved',
+    hasHumanAuthorshipSeal: true,
     creativeProcess: [
       {
         id: 'step-1',
@@ -56,6 +58,8 @@ export const MOCK_ARTWORKS: Artwork[] = [
     dimensions: '60cm x 80cm',
     technique: 'Óleo sobre tela de linho cru',
     hasDocumentedProcess: true,
+    moderationStatus: 'approved',
+    hasHumanAuthorshipSeal: true,
     creativeProcess: [
       {
         id: 'step-2-1',
@@ -85,6 +89,8 @@ export const MOCK_ARTWORKS: Artwork[] = [
     dimensions: '42cm x 59.4cm (A2)',
     technique: 'Pintura digital autoral + Impressão Giclée',
     hasDocumentedProcess: true,
+    moderationStatus: 'approved',
+    hasHumanAuthorshipSeal: true,
     creativeProcess: [
       {
         id: 'step-3-1',
@@ -124,6 +130,8 @@ export const MOCK_ARTWORKS: Artwork[] = [
     dimensions: '50cm x 90cm',
     technique: 'Tecelagem manual e tingimento botânico',
     hasDocumentedProcess: true,
+    moderationStatus: 'approved',
+    hasHumanAuthorshipSeal: true,
     creativeProcess: [
       {
         id: 'step-4-1',

@@ -170,7 +170,7 @@ export const MOCK_MODERATION_SUBMISSIONS: ModerationSubmission[] = [
     status: 'approved',
     isUnread: false,
     reviewedAt: '03 Dez 2026 • 14:20',
-    verdictSummary:
+    moderationNote:
       'Lineart inicial e timelapse de 14 horas comprovam integralmente a execução manual e progressiva da obra.',
     creativeProcess: [
       {
@@ -215,7 +215,7 @@ export const MOCK_MODERATION_SUBMISSIONS: ModerationSubmission[] = [
     status: 'rejected',
     isUnread: false,
     reviewedAt: '02 Dez 2026 • 21:15',
-    verdictSummary:
+    moderationNote:
       'O único registro anexado não corresponde à geometria da obra final e apresenta artefatos visuais característicos de geração sintética.',
     creativeProcess: [
       {
@@ -256,7 +256,7 @@ export const MOCK_MODERATOR_NOTIFICATIONS: ModeratorNotification[] = [
     stepsCount: 3,
     createdAt: 'há 48 min',
     isRead: false,
-    message: 'enviou uma nova obra com 3 etapas (inclui timelapse) aguardando veredito.',
+    message: 'enviou uma nova obra com 3 etapas (inclui timelapse) aguardando análise.',
   },
   {
     id: 'notif-3',

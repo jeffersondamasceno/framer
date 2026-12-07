@@ -1,21 +1,32 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BellRing,
   CheckCircle2,
   Clock,
+  RefreshCw,
   ShieldCheck,
   X,
   XCircle,
 } from 'lucide-react';
+import type {
+  ModerationCounts,
+  ModerationSubmission,
+  ModeratorNotification,
+  QueueStatusFilter,
+} from '../types/moderation';
 import {
-  MOCK_MODERATION_SUBMISSIONS,
-  MOCK_MODERATOR_NOTIFICATIONS,
-} from '../data/mockModeration';
+  listModerationSubmissions,
+  listModeratorNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+  markSubmissionNotificationsAsRead,
+  submitModerationReview,
+  type ReviewSubmissionPayload,
+} from '../services/moderation.service';
 import ModeratorNotificationBell from '../components/moderation/ModeratorNotificationBell';
 import SubmissionInspector from '../components/moderation/SubmissionInspector';
 import SubmissionQueue from '../components/moderation/SubmissionQueue';
-import type { QueueStatusFilter } from '../types/moderation';
 import HomeFooter from '../components/home/HomeFooter';
 import '../styles/moderation.css';
 
@@ -23,42 +34,210 @@ interface ModeratorPageProps {
   initialSubmissionId?: string | null;
   onBackToHome: () => void;
   onShowToast?: (message: string) => void;
+  onReviewSuccess?: (submission: ModerationSubmission) => void;
+  onNotificationsChange?: (notifications: ModeratorNotification[]) => void;
 }
+
+const INITIAL_COUNTS: ModerationCounts = {
+  all: 0,
+  pending: 0,
+  approved: 0,
+  rejected: 0,
+  changes_requested: 0,
+  unreadNotifications: 0,
+};
 
 function ModeratorPage({
   initialSubmissionId,
   onBackToHome,
   onShowToast,
+  onReviewSuccess,
+  onNotificationsChange,
 }: ModeratorPageProps) {
+  const [submissions, setSubmissions] = useState<ModerationSubmission[]>([]);
+  const [counts, setCounts] = useState<ModerationCounts>(INITIAL_COUNTS);
+  const [notifications, setNotifications] = useState<ModeratorNotification[]>([]);
+
   const [selectedId, setSelectedId] = useState<string>(
-    initialSubmissionId || MOCK_MODERATION_SUBMISSIONS[0].id
+    initialSubmissionId ?? ''
   );
   const [statusFilter, setStatusFilter] = useState<QueueStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
   const [zoomMedia, setZoomMedia] = useState<{
     url: string;
     title: string;
     subtitle?: string;
+    isVideo?: boolean;
   } | null>(null);
 
-  const submissions = MOCK_MODERATION_SUBMISSIONS;
-  const notifications = MOCK_MODERATOR_NOTIFICATIONS;
+  const fetchModerationData = useCallback(
+    async (status: QueueStatusFilter, search: string) => {
+      setIsLoading(true);
+      setLoadError(null);
+
+      try {
+        const [submissionsRes, notificationsRes] = await Promise.all([
+          listModerationSubmissions(status, search),
+          listModeratorNotifications(),
+        ]);
+
+        setSubmissions(submissionsRes.submissions);
+        setCounts(submissionsRes.counts);
+        setNotifications(notificationsRes.notifications);
+        onNotificationsChange?.(notificationsRes.notifications);
+
+        setSelectedId((prev) => {
+          if (
+            prev &&
+            submissionsRes.submissions.some((item) => item.id === prev)
+          ) {
+            return prev;
+          }
+          if (
+            initialSubmissionId &&
+            submissionsRes.submissions.some(
+              (item) => item.id === initialSubmissionId
+            )
+          ) {
+            return initialSubmissionId;
+          }
+          return submissionsRes.submissions[0]?.id ?? '';
+        });
+      } catch (err) {
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Erro ao carregar dados da moderação.'
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [initialSubmissionId, onNotificationsChange]
+  );
+
+  useEffect(() => {
+    fetchModerationData(statusFilter, searchQuery);
+  }, [fetchModerationData, statusFilter, searchQuery]);
 
   const selectedSubmission =
     submissions.find((item) => item.id === selectedId) ?? submissions[0] ?? null;
 
-  const pendingCount = submissions.filter((s) => s.status === 'pending').length;
-  const unreadNotifCount = notifications.filter((n) => !n.isRead).length;
-  const approvedCount = submissions.filter((s) => s.status === 'approved').length;
-  const rejectedCount = submissions.filter((s) => s.status === 'rejected').length;
-  const latestNotification = notifications.find((n) => !n.isRead) ?? notifications[0];
+  const markSubmissionReadLocally = useCallback(
+    (submissionId: string) => {
+      setSubmissions((prev) =>
+        prev.map((item) =>
+          item.id === submissionId ? { ...item, isUnread: false } : item
+        )
+      );
+      setNotifications((prev) => {
+        const updated = prev.map((notif) =>
+          notif.submissionId === submissionId
+            ? { ...notif, isRead: true }
+            : notif
+        );
+        onNotificationsChange?.(updated);
+        setCounts((curr) => ({
+          ...curr,
+          unreadNotifications: updated.filter((n) => !n.isRead).length,
+        }));
+        return updated;
+      });
+    },
+    [onNotificationsChange]
+  );
 
-  const handleSelectFromNotification = (submissionId?: string) => {
+  const handleSelectSubmission = async (submissionId: string) => {
+    setSelectedId(submissionId);
+    setReviewError(null);
+
+    const target = submissions.find((item) => item.id === submissionId);
+    if (target?.isUnread) {
+      markSubmissionReadLocally(submissionId);
+      try {
+        await markSubmissionNotificationsAsRead(submissionId);
+      } catch {
+        // Falha silenciosa apenas na marcação de leitura
+      }
+    }
+  };
+
+  const handleSelectFromNotification = async (
+    submissionId?: string,
+    notificationId?: string
+  ) => {
     if (!submissionId) return;
     setStatusFilter('all');
     setSearchQuery('');
     setSelectedId(submissionId);
+    setReviewError(null);
+
+    markSubmissionReadLocally(submissionId);
+
+    try {
+      if (notificationId) {
+        await markNotificationAsRead(notificationId);
+      } else {
+        await markSubmissionNotificationsAsRead(submissionId);
+      }
+    } catch {
+      // Ignora erro de rede pontual ao marcar como lida
+    }
   };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => {
+      const updated = prev.map((item) => ({ ...item, isRead: true }));
+      onNotificationsChange?.(updated);
+      return updated;
+    });
+    setSubmissions((prev) =>
+      prev.map((item) => ({ ...item, isUnread: false }))
+    );
+    setCounts((prev) => ({ ...prev, unreadNotifications: 0 }));
+
+    try {
+      await markAllNotificationsAsRead();
+    } catch {
+      // Ignora erro pontual
+    }
+  };
+
+  const handleSubmitReview = async (payload: ReviewSubmissionPayload) => {
+    if (!selectedSubmission) return;
+
+    setIsSubmittingReview(true);
+    setReviewError(null);
+
+    try {
+      const response = await submitModerationReview(
+        selectedSubmission.id,
+        payload
+      );
+
+      markSubmissionReadLocally(selectedSubmission.id);
+      onReviewSuccess?.(response.submission);
+      onShowToast?.(response.message);
+
+      await fetchModerationData(statusFilter, searchQuery);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao registrar parecer.';
+      setReviewError(msg);
+      onShowToast?.(msg);
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const latestUnreadNotification =
+    notifications.find((n) => !n.isRead) ?? notifications[0];
 
   return (
     <div className="framer-page d-flex flex-column">
@@ -84,12 +263,24 @@ function ModeratorPage({
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fetchModerationData(statusFilter, searchQuery)}
+              disabled={isLoading}
+              className="btn btn-sm btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+              title="Atualizar fila e notificações"
+            >
+              <RefreshCw size={14} className={isLoading ? 'spin' : ''} />
+              <span className="d-none d-md-inline">Atualizar</span>
+            </button>
+
             <span className="small text-secondary d-none d-lg-inline">
               Perfil: <strong className="text-dark">Moderador</strong>
             </span>
             <ModeratorNotificationBell
               notifications={notifications}
               onOpenModerator={handleSelectFromNotification}
+              onMarkAllRead={handleMarkAllRead}
             />
           </div>
         </div>
@@ -106,10 +297,10 @@ function ModeratorPage({
               <h1 className="h2 framer-serif fw-bold mb-1">
                 Verificação de Processo Artístico
               </h1>
-              <p className="small text-secondary mb-0" style={{ maxWidth: '620px' }}>
-                Inspecione as obras submetidas pelos artistas, compare os esboços,
-                etapas em andamento e timelapses enviados como prova anti-IA e
-                registre seu veredito.
+              <p className="small text-secondary mb-0" style={{ maxWidth: '640px' }}>
+                Inspecione as obras enviadas pelos artistas, compare os esboços,
+                etapas em andamento e timelapses e registre o parecer sobre o
+                selo de provável autoria humana (Anti-IA).
               </p>
             </div>
 
@@ -118,10 +309,15 @@ function ModeratorPage({
                 <div className="col-6">
                   <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
                     <div>
-                      <small className="text-secondary d-block" style={{ fontSize: '0.72rem' }}>
+                      <small
+                        className="text-secondary d-block"
+                        style={{ fontSize: '0.72rem' }}
+                      >
                         Aguardando análise
                       </small>
-                      <span className="fs-4 fw-bold text-dark">{pendingCount}</span>
+                      <span className="fs-4 fw-bold text-dark">
+                        {counts.pending}
+                      </span>
                     </div>
                     <Clock size={20} className="text-framer" />
                   </div>
@@ -129,10 +325,15 @@ function ModeratorPage({
                 <div className="col-6">
                   <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
                     <div>
-                      <small className="text-secondary d-block" style={{ fontSize: '0.72rem' }}>
+                      <small
+                        className="text-secondary d-block"
+                        style={{ fontSize: '0.72rem' }}
+                      >
                         Notificações novas
                       </small>
-                      <span className="fs-4 fw-bold text-framer">{unreadNotifCount}</span>
+                      <span className="fs-4 fw-bold text-framer">
+                        {counts.unreadNotifications}
+                      </span>
                     </div>
                     <BellRing size={20} className="text-framer" />
                   </div>
@@ -140,10 +341,15 @@ function ModeratorPage({
                 <div className="col-6">
                   <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
                     <div>
-                      <small className="text-secondary d-block" style={{ fontSize: '0.72rem' }}>
-                        Obras aprovadas
+                      <small
+                        className="text-secondary d-block"
+                        style={{ fontSize: '0.72rem' }}
+                      >
+                        Com selo Anti-IA
                       </small>
-                      <span className="fs-4 fw-bold text-success">{approvedCount}</span>
+                      <span className="fs-4 fw-bold text-success">
+                        {counts.approved}
+                      </span>
                     </div>
                     <CheckCircle2 size={20} className="text-success" />
                   </div>
@@ -151,10 +357,15 @@ function ModeratorPage({
                 <div className="col-6">
                   <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
                     <div>
-                      <small className="text-secondary d-block" style={{ fontSize: '0.72rem' }}>
-                        Obras rejeitadas
+                      <small
+                        className="text-secondary d-block"
+                        style={{ fontSize: '0.72rem' }}
+                      >
+                        Selo rejeitado
                       </small>
-                      <span className="fs-4 fw-bold text-danger">{rejectedCount}</span>
+                      <span className="fs-4 fw-bold text-danger">
+                        {counts.rejected}
+                      </span>
                     </div>
                     <XCircle size={20} className="text-danger" />
                   </div>
@@ -163,7 +374,7 @@ function ModeratorPage({
             </div>
           </div>
 
-          {latestNotification && (
+          {latestUnreadNotification && (
             <div className="framer-mod-alert rounded-4 p-3 mt-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
               <div className="d-flex align-items-center gap-3 min-w-0">
                 <span
@@ -174,17 +385,24 @@ function ModeratorPage({
                 </span>
                 <div className="min-w-0">
                   <div className="small fw-bold text-dark">
-                    Nova obra recebida para moderação ({latestNotification.createdAt})
+                    {latestUnreadNotification.isRead
+                      ? 'Última notificação recebida'
+                      : 'Nova obra recebida para moderação'}{' '}
+                    ({latestUnreadNotification.createdAt})
                   </div>
                   <div className="small text-secondary text-truncate">
                     <strong className="text-dark">
-                      {latestNotification.artistName}
+                      {latestUnreadNotification.artistName}
                     </strong>{' '}
-                    ({latestNotification.artistHandle}) enviou{' '}
+                    ({latestUnreadNotification.artistHandle}) —{' '}
                     <strong className="text-dark">
-                      &ldquo;{latestNotification.artworkTitle}&rdquo;
+                      &ldquo;{latestUnreadNotification.artworkTitle}&rdquo;
                     </strong>{' '}
-                    com {latestNotification.stepsCount} etapas de comprovação.
+                    ({latestUnreadNotification.stepsCount}{' '}
+                    {latestUnreadNotification.stepsCount === 1
+                      ? 'etapa'
+                      : 'etapas'}
+                    )
                   </div>
                 </div>
               </div>
@@ -192,7 +410,10 @@ function ModeratorPage({
               <button
                 type="button"
                 onClick={() =>
-                  handleSelectFromNotification(latestNotification.submissionId)
+                  handleSelectFromNotification(
+                    latestUnreadNotification.submissionId,
+                    latestUnreadNotification.id
+                  )
                 }
                 className="btn btn-sm btn-framer rounded-pill px-3 fw-semibold"
               >
@@ -204,6 +425,19 @@ function ModeratorPage({
       </section>
 
       <main className="container py-4 flex-grow-1">
+        {loadError && (
+          <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-4">
+            <span className="small">{loadError}</span>
+            <button
+              type="button"
+              onClick={() => fetchModerationData(statusFilter, searchQuery)}
+              className="btn btn-sm btn-outline-danger rounded-pill px-3"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
         <div className="row g-4 align-items-start">
           <div className="col-lg-5 col-xl-4">
             <SubmissionQueue
@@ -211,7 +445,8 @@ function ModeratorPage({
               selectedId={selectedSubmission?.id ?? ''}
               statusFilter={statusFilter}
               searchQuery={searchQuery}
-              onSelectSubmission={setSelectedId}
+              isLoading={isLoading}
+              onSelectSubmission={handleSelectSubmission}
               onStatusFilterChange={setStatusFilter}
               onSearchChange={setSearchQuery}
             />
@@ -220,12 +455,11 @@ function ModeratorPage({
           <div className="col-lg-7 col-xl-8">
             <SubmissionInspector
               submission={selectedSubmission}
+              isLoading={isLoading}
+              isSubmittingReview={isSubmittingReview}
+              reviewError={reviewError}
               onInspectMedia={setZoomMedia}
-              onVisualSubmitNotice={() =>
-                onShowToast?.(
-                  'Pré-visualização visual: o envio do veredito será implementado na próxima etapa.'
-                )
-              }
+              onSubmitReview={handleSubmitReview}
             />
           </div>
         </div>
@@ -266,12 +500,22 @@ function ModeratorPage({
             </div>
 
             <div className="p-3 bg-framer-surface text-center">
-              <img
-                src={zoomMedia.url}
-                alt={zoomMedia.title}
-                className="img-fluid rounded-3 border border-framer-subtle"
-                style={{ maxHeight: '72vh', objectFit: 'contain' }}
-              />
+              {zoomMedia.isVideo ? (
+                <video
+                  src={zoomMedia.url}
+                  controls
+                  autoPlay
+                  className="w-100 rounded-3 border border-framer-subtle bg-dark"
+                  style={{ maxHeight: '72vh' }}
+                />
+              ) : (
+                <img
+                  src={zoomMedia.url}
+                  alt={zoomMedia.title}
+                  className="img-fluid rounded-3 border border-framer-subtle"
+                  style={{ maxHeight: '72vh', objectFit: 'contain' }}
+                />
+              )}
             </div>
           </div>
         </div>

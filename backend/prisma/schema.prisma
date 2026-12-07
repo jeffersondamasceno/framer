@@ -10,12 +10,20 @@ datasource db {
 enum UserRole {
   comprador
   artista
+  moderador
 }
 
 enum ProcessStepType {
   sketch
   wip
   video
+}
+
+enum ModerationStatus {
+  pending
+  approved
+  rejected
+  changes_requested
 }
 
 model User {
@@ -31,7 +39,8 @@ model User {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  artworks         Artwork[]
+  artworks          Artwork[]
+  moderatedArtworks Artwork[] @relation("ModeratedArtworks")
 
   @@map("users")
 }
@@ -44,15 +53,24 @@ model Artwork {
   technique   String
   dimensions  String
   price       Float
-  imageUrl    String   @map("image_url")
-  isAvailable Boolean  @default(true) @map("is_available")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  imageUrl            String           @map("image_url")
+  isAvailable         Boolean          @default(true) @map("is_available")
+  moderationStatus    ModerationStatus @default(pending) @map("moderation_status")
+  moderationNote      String?          @map("moderation_note")
+  moderationReasons   String[]         @default([]) @map("moderation_reasons")
+  moderationChecklist String[]         @default([]) @map("moderation_checklist")
+  reviewedAt          DateTime?        @map("reviewed_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
 
-  artistId    String   @map("artist_id")
-  artist      User     @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  artistId            String           @map("artist_id")
+  artist              User             @relation(fields: [artistId], references: [id], onDelete: Cascade)
 
-  creativeProcess CreativeProcessStep[]
+  reviewedById        String?          @map("reviewed_by_id")
+  reviewedBy          User?            @relation("ModeratedArtworks", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  creativeProcess     CreativeProcessStep[]
+  notifications       ModeratorNotification[]
 
   @@map("artworks")
 }
@@ -71,4 +89,17 @@ model CreativeProcessStep {
   artwork     Artwork         @relation(fields: [artworkId], references: [id], onDelete: Cascade)
 
   @@map("creative_process_steps")
+}
+
+model ModeratorNotification {
+  id         String   @id @default(uuid())
+  message    String
+  stepsCount Int      @default(0) @map("steps_count")
+  isRead     Boolean  @default(false) @map("is_read")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  artworkId  String   @map("artwork_id")
+  artwork    Artwork  @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  @@map("moderator_notifications")
 }

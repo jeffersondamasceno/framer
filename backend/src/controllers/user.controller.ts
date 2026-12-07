@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 
 const updateRoleSchema = z.object({
-  role: z.enum(['comprador', 'artista'], {
-    errorMap: () => ({ message: 'Perfil deve ser "comprador" ou "artista".' }),
+  role: z.enum(['comprador', 'artista', 'moderador'], {
+    errorMap: () => ({
+      message: 'Perfil deve ser "comprador", "artista" ou "moderador".',
+    }),
   }),
 });
 

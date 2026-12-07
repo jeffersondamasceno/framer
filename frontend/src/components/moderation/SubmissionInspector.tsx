@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   Calendar,
   CheckCircle2,
   FileText,
@@ -10,13 +11,24 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { ModerationSubmission } from '../../types/moderation';
+import type { ReviewSubmissionPayload } from '../../services/moderation.service';
 import { getModerationStatusMeta } from '../../utils/moderationStatus';
-import VerdictPanel from './VerdictPanel';
+import ReviewDecisionPanel from './ReviewDecisionPanel';
+
+interface InspectedMedia {
+  url: string;
+  title: string;
+  subtitle?: string;
+  isVideo?: boolean;
+}
 
 interface SubmissionInspectorProps {
   submission: ModerationSubmission | null;
-  onInspectMedia: (media: { url: string; title: string; subtitle?: string }) => void;
-  onVisualSubmitNotice?: () => void;
+  isLoading?: boolean;
+  isSubmittingReview: boolean;
+  reviewError: string | null;
+  onInspectMedia: (media: InspectedMedia) => void;
+  onSubmitReview: (payload: ReviewSubmissionPayload) => Promise<void>;
 }
 
 function getStepTypeBadge(type: 'sketch' | 'wip' | 'video') {
@@ -31,11 +43,29 @@ function getStepTypeBadge(type: 'sketch' | 'wip' | 'video') {
   }
 }
 
+function isVideoFileUrl(url: string): boolean {
+  return /\.(mp4|webm|mov|quicktime)(\?.*)?$/i.test(url);
+}
+
 function SubmissionInspector({
   submission,
+  isLoading = false,
+  isSubmittingReview,
+  reviewError,
   onInspectMedia,
-  onVisualSubmitNotice,
+  onSubmitReview,
 }: SubmissionInspectorProps) {
+  if (isLoading && !submission) {
+    return (
+      <section className="bg-white rounded-4 border border-framer-subtle p-5 text-center shadow-sm h-100 d-flex flex-column align-items-center justify-content-center">
+        <div className="spinner-border text-framer mb-3" role="status" />
+        <p className="small text-secondary mb-0">
+          Carregando detalhes da submissão...
+        </p>
+      </section>
+    );
+  }
+
   if (!submission) {
     return (
       <section className="bg-white rounded-4 border border-framer-subtle p-5 text-center shadow-sm h-100 d-flex flex-column align-items-center justify-content-center">
@@ -45,7 +75,8 @@ function SubmissionInspector({
         </h3>
         <p className="small text-secondary mb-0" style={{ maxWidth: '380px' }}>
           Escolha uma submissão na lista ao lado para inspecionar a obra final,
-          conferir as etapas do processo criativo e emitir o veredito.
+          conferir as etapas do processo criativo e registrar o parecer da
+          moderação.
         </p>
       </section>
     );
@@ -154,7 +185,10 @@ function SubmissionInspector({
             <div className="d-flex justify-content-between gap-2">
               <span className="text-secondary">Provas anexadas:</span>
               <span className="fw-semibold text-framer text-end">
-                {submission.creativeProcess.length} etapas documentadas
+                {submission.creativeProcess.length}{' '}
+                {submission.creativeProcess.length === 1
+                  ? 'etapa documentada'
+                  : 'etapas documentadas'}
               </span>
             </div>
           </div>
@@ -181,115 +215,144 @@ function SubmissionInspector({
           </span>
         </div>
 
-        <div className="framer-step-timeline row g-3">
-          {submission.creativeProcess.map((step, index) => {
-            const typeMeta = getStepTypeBadge(step.type);
-            const TypeIcon = typeMeta.icon;
+        {submission.creativeProcess.length === 0 ? (
+          <div className="p-4 rounded-3 bg-framer-surface border border-framer-subtle text-center">
+            <AlertCircle size={24} className="text-warning-emphasis mb-2" />
+            <p className="small fw-semibold text-dark mb-1">
+              O artista não anexou etapas do processo criativo nesta obra.
+            </p>
+            <small className="text-secondary">
+              Sem comprovação do processo, você pode solicitar novas provas ou
+              rejeitar a concessão do selo Anti-IA.
+            </small>
+          </div>
+        ) : (
+          <div className="framer-step-timeline row g-3">
+            {submission.creativeProcess.map((step, index) => {
+              const typeMeta = getStepTypeBadge(step.type);
+              const TypeIcon = typeMeta.icon;
+              const isRealVideo =
+                step.type === 'video' && isVideoFileUrl(step.mediaUrl);
 
-            return (
-              <div key={step.id} className="col-md-6">
-                <article className="framer-step-card p-3 h-100 d-flex flex-column">
-                  <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
-                    <span className="badge rounded-pill bg-framer text-white">
-                      Etapa {index + 1}
-                    </span>
+              return (
+                <div key={step.id} className="col-md-6">
+                  <article className="framer-step-card p-3 h-100 d-flex flex-column">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                      <span className="badge rounded-pill bg-framer text-white">
+                        Etapa {index + 1}
+                      </span>
 
-                    <span className="badge rounded-pill bg-framer-surface text-dark border border-framer-subtle d-inline-flex align-items-center gap-1">
-                      <TypeIcon size={12} className="text-framer" />
-                      {typeMeta.label}
-                    </span>
-                  </div>
+                      <span className="badge rounded-pill bg-framer-surface text-dark border border-framer-subtle d-inline-flex align-items-center gap-1">
+                        <TypeIcon size={12} className="text-framer" />
+                        {typeMeta.label}
+                      </span>
+                    </div>
 
-                  <h4 className="h6 fw-bold mb-1 text-dark">{step.title}</h4>
-                  <small className="text-secondary d-block mb-2">
-                    Registro em {step.timestamp}
-                  </small>
-                  <p className="small text-secondary mb-3 flex-grow-1">
-                    {step.description}
-                  </p>
+                    <h4 className="h6 fw-bold mb-1 text-dark">{step.title}</h4>
+                    <small className="text-secondary d-block mb-2">
+                      Registro em {step.timestamp}
+                    </small>
+                    <p className="small text-secondary mb-3 flex-grow-1">
+                      {step.description}
+                    </p>
 
-                  {step.type === 'video' ? (
-                    <div className="framer-video-frame border border-framer-subtle">
-                      <img
-                        src={step.mediaUrl}
-                        alt={step.title}
-                        className="w-100 object-fit-cover"
-                        style={{ height: '175px' }}
-                      />
-                      <div className="framer-video-overlay">
+                    {isRealVideo ? (
+                      <div className="framer-video-frame border border-framer-subtle bg-dark">
+                        <video
+                          src={step.mediaUrl}
+                          controls
+                          preload="metadata"
+                          className="w-100"
+                          style={{ height: '175px', objectFit: 'cover' }}
+                        />
+                      </div>
+                    ) : step.type === 'video' ? (
+                      <div className="framer-video-frame border border-framer-subtle">
+                        <img
+                          src={step.mediaUrl}
+                          alt={step.title}
+                          className="w-100 object-fit-cover"
+                          style={{ height: '175px' }}
+                        />
+                        <div className="framer-video-overlay">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInspectMedia({
+                                url: step.mediaUrl,
+                                title: `Etapa ${index + 1}: ${step.title}`,
+                                subtitle:
+                                  'Pré-visualização do vídeo / timelapse enviado pelo artista',
+                                isVideo: false,
+                              })
+                            }
+                            className="btn btn-light rounded-pill px-3 py-2 shadow d-inline-flex align-items-center gap-2 fw-semibold small"
+                          >
+                            <Play size={15} className="text-framer" />
+                            <span>Visualizar Timelapse</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="position-relative rounded-3 overflow-hidden border border-framer-subtle">
+                        <img
+                          src={step.mediaUrl}
+                          alt={step.title}
+                          className="w-100 object-fit-cover"
+                          style={{ height: '175px' }}
+                        />
                         <button
                           type="button"
                           onClick={() =>
                             onInspectMedia({
                               url: step.mediaUrl,
                               title: `Etapa ${index + 1}: ${step.title}`,
-                              subtitle:
-                                'Pré-visualização do vídeo / timelapse enviado pelo artista',
+                              subtitle: `${typeMeta.label} • ${step.timestamp}`,
                             })
                           }
-                          className="btn btn-light rounded-pill px-3 py-2 shadow d-inline-flex align-items-center gap-2 fw-semibold small"
+                          className="btn btn-sm bg-white bg-opacity-90 border border-framer-subtle rounded-circle p-2 position-absolute top-0 end-0 m-2 shadow-sm"
+                          title="Ampliar imagem da etapa"
+                          aria-label={`Ampliar ${step.title}`}
                         >
-                          <Play size={15} className="text-framer" />
-                          <span>Visualizar Timelapse</span>
+                          <Maximize2 size={14} className="text-dark" />
                         </button>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="position-relative rounded-3 overflow-hidden border border-framer-subtle">
-                      <img
-                        src={step.mediaUrl}
-                        alt={step.title}
-                        className="w-100 object-fit-cover"
-                        style={{ height: '175px' }}
-                      />
+                    )}
+
+                    <div className="mt-2 pt-2 border-top border-framer-subtle d-flex align-items-center justify-content-between small">
+                      <span className="text-secondary d-inline-flex align-items-center gap-1">
+                        <CheckCircle2 size={13} className="text-success" />
+                        Mídia anexada
+                      </span>
                       <button
                         type="button"
                         onClick={() =>
                           onInspectMedia({
                             url: step.mediaUrl,
                             title: `Etapa ${index + 1}: ${step.title}`,
-                            subtitle: `${typeMeta.label} • ${step.timestamp}`,
+                            subtitle: step.description,
+                            isVideo: isRealVideo,
                           })
                         }
-                        className="btn btn-sm bg-white bg-opacity-90 border border-framer-subtle rounded-circle p-2 position-absolute top-0 end-0 m-2 shadow-sm"
-                        title="Ampliar imagem da etapa"
-                        aria-label={`Ampliar ${step.title}`}
+                        className="btn btn-link btn-sm p-0 text-framer text-decoration-none fw-semibold"
                       >
-                        <Maximize2 size={14} className="text-dark" />
+                        Inspecionar registro
                       </button>
                     </div>
-                  )}
-
-                  <div className="mt-2 pt-2 border-top border-framer-subtle d-flex align-items-center justify-content-between small">
-                    <span className="text-secondary d-inline-flex align-items-center gap-1">
-                      <CheckCircle2 size={13} className="text-success" />
-                      Mídia anexada
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onInspectMedia({
-                          url: step.mediaUrl,
-                          title: `Etapa ${index + 1}: ${step.title}`,
-                          subtitle: step.description,
-                        })
-                      }
-                      className="btn btn-link btn-sm p-0 text-framer text-decoration-none fw-semibold"
-                    >
-                      Inspecionar registro
-                    </button>
-                  </div>
-                </article>
-              </div>
-            );
-          })}
-        </div>
+                  </article>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <VerdictPanel
-        key={submission.id}
+      <ReviewDecisionPanel
+        key={`${submission.id}-${submission.status}-${submission.reviewedAt ?? 'pending'}`}
         submission={submission}
-        onVisualSubmitNotice={onVisualSubmitNotice}
+        isSubmitting={isSubmittingReview}
+        errorMessage={reviewError}
+        onSubmitReview={onSubmitReview}
       />
     </section>
   );

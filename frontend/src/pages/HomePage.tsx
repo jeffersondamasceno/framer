@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 
 import { MOCK_ARTWORKS } from '../data/mockArtwork';
 import type { Artwork, CartItem } from '../types/artwork';
-import HomeNavbar from '../components/home/HomeNavbar';
+import type {
+  ModerationSubmission,
+  ModeratorNotification,
+} from '../types/moderation';
+import HomeNavbar, { type UserRole } from '../components/home/HomeNavbar';
 import HeroBanner from '../components/home/HeroBanner';
 import CatalogFilters from '../components/home/CatalogFilters';
 import ArtworkCard from '../components/home/ArtworkCard';
@@ -17,7 +21,6 @@ import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
 import CheckoutPage from './CheckoutPage';
 import ModeratorPage from './ModeratorPage';
-import { MOCK_MODERATOR_NOTIFICATIONS } from '../data/mockModeration';
 import {
   apiRequest,
   TOKEN_KEY,
@@ -25,6 +28,11 @@ import {
   type AuthUser,
 } from '../services/api';
 import { deleteArtwork, listArtworks } from '../services/artwork.service';
+import {
+  listModeratorNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from '../services/moderation.service';
 import {
   addItemToCart,
   loadUserCart,
@@ -42,7 +50,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(
     () => Boolean(localStorage.getItem(TOKEN_KEY))
   );
-  const [userRole, setUserRole] = useState<'comprador' | 'artista'>('comprador');
+  const [userRole, setUserRole] = useState<UserRole>('comprador');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
 
   const [artworks, setArtworks] = useState<Artwork[]>(MOCK_ARTWORKS);
@@ -57,13 +65,18 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [maxPrice, setMaxPrice] = useState<number>(1500);
   const [onlyDocumentedProcess, setOnlyDocumentedProcess] =
     useState<boolean>(false);
+  const [onlyVerifiedSeal, setOnlyVerifiedSeal] = useState<boolean>(false);
 
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
   const [isModeratorOpen, setIsModeratorOpen] = useState(false);
   const [moderatorFocusId, setModeratorFocusId] = useState<string | null>(null);
+  const [moderatorNotifications, setModeratorNotifications] = useState<
+    ModeratorNotification[]
+  >([]);
 
   const [chatTarget, setChatTarget] = useState<Artwork | null>(null);
   const [chatMessage, setChatMessage] = useState('');
@@ -78,10 +91,19 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3200);
-  };
+    setTimeout(() => setToastMessage(null), 3600);
+  }, []);
+
+  const refreshModeratorNotifications = useCallback(async () => {
+    try {
+      const { notifications } = await listModeratorNotifications();
+      setModeratorNotifications(notifications);
+    } catch {
+      // Silencioso caso o servidor esteja indisponível
+    }
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -122,6 +144,17 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       });
   }, []);
 
+  useEffect(() => {
+    if (!isAuthenticated || userRole !== 'moderador') {
+      setModeratorNotifications([]);
+      return;
+    }
+
+    refreshModeratorNotifications();
+    const intervalId = window.setInterval(refreshModeratorNotifications, 15000);
+    return () => window.clearInterval(intervalId);
+  }, [isAuthenticated, userRole, refreshModeratorNotifications]);
+
   const isArtworkOwner = (artwork: Artwork): boolean => {
     return Boolean(
       isAuthenticated &&
@@ -157,10 +190,12 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setCart([]);
     setIsCartOpen(false);
     setIsCheckoutOpen(false);
+    setIsModeratorOpen(false);
+    setModeratorNotifications([]);
     showToast('Você saiu da sua conta.');
   };
 
-  const handleRoleChange = async (newRole: 'comprador' | 'artista') => {
+  const handleRoleChange = async (newRole: UserRole) => {
     if (newRole === userRole) return;
 
     try {
@@ -176,6 +211,11 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       localStorage.setItem(TOKEN_KEY, data.token);
       setCurrentUser(data.user);
       setUserRole(data.user.role);
+
+      if (data.user.role !== 'moderador') {
+        setIsModeratorOpen(false);
+      }
+
       showToast(data.message);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao alterar perfil.');
@@ -189,7 +229,9 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       );
       return [newArtwork, ...withoutMocks];
     });
-    showToast(`Obra "${newArtwork.title}" publicada com sucesso!`);
+    showToast(
+      `Obra "${newArtwork.title}" publicada na vitrine e enviada para análise da moderação!`
+    );
   };
 
   const handleConfirmDeleteArtwork = async () => {
@@ -229,8 +271,17 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         selectedCategory === 'Todas' || art.category === selectedCategory;
       const matchesPrice = art.price <= maxPrice;
       const matchesProcess = !onlyDocumentedProcess || art.hasDocumentedProcess;
+      const hasSeal =
+        art.hasHumanAuthorshipSeal ?? art.moderationStatus === 'approved';
+      const matchesSeal = !onlyVerifiedSeal || hasSeal;
 
-      return matchesSearch && matchesCategory && matchesPrice && matchesProcess;
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesPrice &&
+        matchesProcess &&
+        matchesSeal
+      );
     });
   }, [
     artworks,
@@ -238,6 +289,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     selectedCategory,
     maxPrice,
     onlyDocumentedProcess,
+    onlyVerifiedSeal,
   ]);
 
   const updateCart = (updater: (prev: CartItem[]) => CartItem[]) => {
@@ -290,11 +342,59 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       ?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleOpenModerator = (submissionId?: string) => {
+  const handleOpenModerator = async (
+    submissionId?: string,
+    notificationId?: string
+  ) => {
+    if (!isAuthenticated || userRole !== 'moderador') {
+      showToast('Altere seu perfil para Moderador para acessar a moderação.');
+      return;
+    }
+
+    if (notificationId) {
+      setModeratorNotifications((prev) =>
+        prev.map((item) =>
+          item.id === notificationId ? { ...item, isRead: true } : item
+        )
+      );
+      markNotificationAsRead(notificationId).catch(() => {});
+    }
+
     setModeratorFocusId(submissionId ?? null);
     setIsModeratorOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleMarkAllNotificationsRead = async () => {
+    setModeratorNotifications((prev) =>
+      prev.map((item) => ({ ...item, isRead: true }))
+    );
+    try {
+      await markAllNotificationsAsRead();
+    } catch {
+      // Ignora erro pontual
+    }
+  };
+
+  const handleReviewSuccess = useCallback(
+    (updatedSubmission: ModerationSubmission) => {
+      setArtworks((prev) =>
+        prev.map((art) =>
+          art.id === updatedSubmission.id
+            ? {
+                ...art,
+                moderationStatus: updatedSubmission.status,
+                moderationNote: updatedSubmission.moderationNote ?? null,
+                moderationReasons: updatedSubmission.moderationReasons ?? [],
+                reviewedAt: updatedSubmission.reviewedAt ?? null,
+                hasHumanAuthorshipSeal: updatedSubmission.status === 'approved',
+              }
+            : art
+        )
+      );
+    },
+    []
+  );
 
   const cartTotal = cart.reduce(
     (acc, item) => acc + item.artwork.price * item.quantity,
@@ -320,8 +420,13 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         )}
         <ModeratorPage
           initialSubmissionId={moderatorFocusId}
-          onBackToHome={() => setIsModeratorOpen(false)}
+          onBackToHome={() => {
+            setIsModeratorOpen(false);
+            refreshModeratorNotifications();
+          }}
           onShowToast={showToast}
+          onReviewSuccess={handleReviewSuccess}
+          onNotificationsChange={setModeratorNotifications}
         />
       </>
     );
@@ -360,7 +465,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         userRole={userRole}
         searchQuery={searchQuery}
         cartCount={cartCount}
-        moderatorNotifications={MOCK_MODERATOR_NOTIFICATIONS}
+        moderatorNotifications={moderatorNotifications}
         onSearchChange={setSearchQuery}
         onLogin={handleOpenAuth}
         onLogout={handleLogout}
@@ -378,6 +483,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         }}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenModerator={handleOpenModerator}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
       />
 
       <HeroBanner
@@ -397,9 +503,11 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           selectedCategory={selectedCategory}
           maxPrice={maxPrice}
           onlyDocumentedProcess={onlyDocumentedProcess}
+          onlyVerifiedSeal={onlyVerifiedSeal}
           onSelectCategory={setSelectedCategory}
           onMaxPriceChange={setMaxPrice}
           onToggleDocumentedProcess={setOnlyDocumentedProcess}
+          onToggleVerifiedSeal={setOnlyVerifiedSeal}
         />
 
         <div className="d-flex align-items-center justify-content-between mb-4">
@@ -430,6 +538,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
                 setSelectedCategory('Todas');
                 setMaxPrice(1500);
                 setOnlyDocumentedProcess(false);
+                setOnlyVerifiedSeal(false);
               }}
               className="btn btn-sm btn-framer rounded-pill px-4"
             >

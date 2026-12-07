@@ -1,3 +1,5 @@
+import type { ModerationStatus } from './moderation';
+
 export interface CreativeProcessStep {
   id: string;
   title: string;
@@ -23,6 +25,11 @@ export interface Artwork {
   artistHandle: string;
   hasDocumentedProcess: boolean;
   creativeProcess: CreativeProcessStep[];
+  moderationStatus?: ModerationStatus;
+  moderationNote?: string | null;
+  moderationReasons?: string[];
+  reviewedAt?: string | null;
+  hasHumanAuthorshipSeal?: boolean;
 }
 
 export interface CartItem {

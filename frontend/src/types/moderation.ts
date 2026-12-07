@@ -6,6 +6,8 @@ export type ModerationStatus =
   | 'rejected'
   | 'changes_requested';
 
+export type ModerationDecision = 'approved' | 'changes_requested' | 'rejected';
+
 export type QueueStatusFilter = 'all' | ModerationStatus;
 
 export interface ModerationSubmission {
@@ -17,6 +19,7 @@ export interface ModerationSubmission {
   dimensions: string;
   price: number;
   imageUrl: string;
+  artistId?: string;
   artistName: string;
   artistHandle: string;
   artistAvatar: string;
@@ -25,8 +28,21 @@ export interface ModerationSubmission {
   status: ModerationStatus;
   isUnread: boolean;
   creativeProcess: CreativeProcessStep[];
-  verdictSummary?: string;
-  reviewedAt?: string;
+  moderationNote?: string | null;
+  moderationReasons?: string[];
+  moderationChecklist?: string[];
+  reviewedAt?: string | null;
+  reviewedByName?: string | null;
+  hasHumanAuthorshipSeal?: boolean;
+}
+
+export interface ModerationCounts {
+  all: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  changes_requested: number;
+  unreadNotifications: number;
 }
 
 export interface ModeratorNotification {

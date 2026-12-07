@@ -89,6 +89,11 @@ function formatArtworkResponse(artwork: any) {
     artistHandle: generatedHandle,
     hasDocumentedProcess: artwork.creativeProcess.length > 0,
     creativeProcess: artwork.creativeProcess,
+    moderationStatus: artwork.moderationStatus,
+    moderationNote: artwork.moderationNote ?? null,
+    moderationReasons: artwork.moderationReasons ?? [],
+    reviewedAt: artwork.reviewedAt ?? null,
+    hasHumanAuthorshipSeal: artwork.moderationStatus === 'approved',
     createdAt: artwork.createdAt,
   };
 }
@@ -245,40 +250,61 @@ export class ArtworkController {
 
       const data = createArtworkSchema.parse(rawPayload);
 
-      const artwork = await prisma.artwork.create({
-        data: {
-          title: data.title,
-          description: data.description,
-          category: data.category,
-          technique: data.technique,
-          dimensions: data.dimensions,
-          price: data.price,
-          imageUrl: data.imageUrl,
-          artistId,
-          creativeProcess: {
-            create: data.creativeProcess.map((step, idx) => ({
-              title: step.title,
-              description: step.description,
-              type: step.type,
-              mediaUrl: step.mediaUrl,
-              timestamp: step.timestamp,
-              order: step.order ?? idx,
-            })),
-          },
-        },
-        include: {
-          artist: {
-            select: {
-              id: true,
-              name: true,
-              avatarUrl: true,
-              handle: true,
+      const artwork = await prisma.$transaction(async (tx) => {
+        const created = await tx.artwork.create({
+          data: {
+            title: data.title,
+            description: data.description,
+            category: data.category,
+            technique: data.technique,
+            dimensions: data.dimensions,
+            price: data.price,
+            imageUrl: data.imageUrl,
+            artistId,
+            moderationStatus: 'pending',
+            creativeProcess: {
+              create: data.creativeProcess.map((step, idx) => ({
+                title: step.title,
+                description: step.description,
+                type: step.type,
+                mediaUrl: step.mediaUrl,
+                timestamp: step.timestamp,
+                order: step.order ?? idx,
+              })),
             },
           },
-          creativeProcess: {
-            orderBy: { order: 'asc' },
+          include: {
+            artist: {
+              select: {
+                id: true,
+                name: true,
+                avatarUrl: true,
+                handle: true,
+              },
+            },
+            creativeProcess: {
+              orderBy: { order: 'asc' },
+            },
           },
-        },
+        });
+
+        const stepsCount = created.creativeProcess.length;
+        const notificationMessage =
+          stepsCount > 0
+            ? `enviou uma nova obra com ${stepsCount} ${
+                stepsCount === 1 ? 'etapa' : 'etapas'
+              } de processo para análise anti-IA.`
+            : 'enviou uma nova obra sem etapas de processo anexadas para análise.';
+
+        await tx.moderatorNotification.create({
+          data: {
+            artworkId: created.id,
+            stepsCount,
+            message: notificationMessage,
+          },
+        });
+
+        return created;
       });
 
       return res.status(201).json({
@@ -343,7 +369,7 @@ export class ArtworkController {
           await tx.creativeProcessStep.deleteMany({ where: { artworkId: id } });
         }
 
-        return tx.artwork.update({
+        const updated = await tx.artwork.update({
           where: { id },
           data: {
             title: data.title,
@@ -355,6 +381,11 @@ export class ArtworkController {
             imageUrl: data.imageUrl,
             isAvailable: data.isAvailable,
             ...(data.creativeProcess && {
+              moderationStatus: 'pending',
+              moderationNote: null,
+              moderationReasons: [],
+              reviewedAt: null,
+              reviewedById: null,
               creativeProcess: {
                 create: data.creativeProcess.map((step, idx) => ({
                   title: step.title,
@@ -381,6 +412,21 @@ export class ArtworkController {
             },
           },
         });
+
+        if (data.creativeProcess) {
+          const stepsCount = updated.creativeProcess.length;
+          await tx.moderatorNotification.create({
+            data: {
+              artworkId: updated.id,
+              stepsCount,
+              message: `atualizou as etapas do processo criativo (${stepsCount} ${
+                stepsCount === 1 ? 'etapa' : 'etapas'
+              }) para nova análise.`,
+            },
+          });
+        }
+
+        return updated;
       });
 
       return res.json({
@@ -431,16 +477,41 @@ export class ArtworkController {
         where: { artworkId: id },
       });
 
-      const step = await prisma.creativeProcessStep.create({
-        data: {
-          title: stepData.title,
-          description: stepData.description,
-          type: stepData.type,
-          mediaUrl: stepData.mediaUrl,
-          timestamp: stepData.timestamp,
-          order: stepData.order ?? currentStepsCount,
-          artworkId: id,
-        },
+      const step = await prisma.$transaction(async (tx) => {
+        const createdStep = await tx.creativeProcessStep.create({
+          data: {
+            title: stepData.title,
+            description: stepData.description,
+            type: stepData.type,
+            mediaUrl: stepData.mediaUrl,
+            timestamp: stepData.timestamp,
+            order: stepData.order ?? currentStepsCount,
+            artworkId: id,
+          },
+        });
+
+        const updatedCount = currentStepsCount + 1;
+
+        await tx.artwork.update({
+          where: { id },
+          data: {
+            moderationStatus: 'pending',
+            moderationNote: null,
+            moderationReasons: [],
+            reviewedAt: null,
+            reviewedById: null,
+          },
+        });
+
+        await tx.moderatorNotification.create({
+          data: {
+            artworkId: id,
+            stepsCount: updatedCount,
+            message: `adicionou uma nova etapa de processo (${updatedCount} no total) para análise anti-IA.`,
+          },
+        });
+
+        return createdStep;
       });
 
       return res.status(201).json({

@@ -1,20 +1,30 @@
-import { LogOut, Plus, Search, ShieldCheck, ShoppingBag, User } from 'lucide-react';
+import {
+  LogOut,
+  Plus,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  User,
+} from 'lucide-react';
 import type { ModeratorNotification } from '../../types/moderation';
 import ModeratorNotificationBell from '../moderation/ModeratorNotificationBell';
 
+export type UserRole = 'comprador' | 'artista' | 'moderador';
+
 interface HomeNavbarProps {
   isAuthenticated: boolean;
-  userRole: 'comprador' | 'artista';
+  userRole: UserRole;
   searchQuery: string;
   cartCount: number;
   moderatorNotifications: ModeratorNotification[];
   onSearchChange: (value: string) => void;
   onLogin: () => void;
   onLogout: () => void;
-  onRoleChange: (role: 'comprador' | 'artista') => void;
+  onRoleChange: (role: UserRole) => void;
   onNewArtworkClick: () => void;
   onOpenCart: () => void;
-  onOpenModerator: (submissionId?: string) => void;
+  onOpenModerator: (submissionId?: string, notificationId?: string) => void;
+  onMarkAllNotificationsRead: () => void;
 }
 
 function HomeNavbar({
@@ -30,6 +40,7 @@ function HomeNavbar({
   onNewArtworkClick,
   onOpenCart,
   onOpenModerator,
+  onMarkAllNotificationsRead,
 }: HomeNavbarProps) {
   return (
     <header className="sticky-top framer-navbar">
@@ -45,7 +56,7 @@ function HomeNavbar({
             </small>
           </a>
 
-          <div className="d-none d-md-block flex-grow-1 mx-lg-4" style={{ maxWidth: '460px' }}>
+          <div className="d-none d-md-block flex-grow-1 mx-lg-4" style={{ maxWidth: '420px' }}>
             <div className="input-group">
               <span className="input-group-text bg-white border-end-0 text-secondary rounded-start-pill ps-3">
                 <Search size={16} />
@@ -62,21 +73,6 @@ function HomeNavbar({
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <ModeratorNotificationBell
-              notifications={moderatorNotifications}
-              onOpenModerator={onOpenModerator}
-            />
-
-            <button
-              type="button"
-              onClick={() => onOpenModerator()}
-              className="btn btn-sm btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
-              title="Abrir painel visual do moderador"
-            >
-              <ShieldCheck size={16} className="text-framer" />
-              <span className="d-none d-lg-inline">Moderação</span>
-            </button>
-
             {!isAuthenticated ? (
               <>
                 <button
@@ -105,7 +101,9 @@ function HomeNavbar({
                     type="button"
                     onClick={() => onRoleChange('comprador')}
                     className={`btn btn-sm rounded-pill px-3 fw-semibold border-0 ${
-                      userRole === 'comprador' ? 'bg-white text-dark shadow-sm' : 'text-secondary'
+                      userRole === 'comprador'
+                        ? 'bg-white text-dark shadow-sm'
+                        : 'text-secondary'
                     }`}
                   >
                     Comprador
@@ -114,10 +112,23 @@ function HomeNavbar({
                     type="button"
                     onClick={() => onRoleChange('artista')}
                     className={`btn btn-sm rounded-pill px-3 fw-semibold border-0 ${
-                      userRole === 'artista' ? 'btn-framer shadow-sm' : 'text-secondary'
+                      userRole === 'artista'
+                        ? 'btn-framer shadow-sm'
+                        : 'text-secondary'
                     }`}
                   >
                     Artista
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRoleChange('moderador')}
+                    className={`btn btn-sm rounded-pill px-3 fw-semibold border-0 ${
+                      userRole === 'moderador'
+                        ? 'btn-framer shadow-sm'
+                        : 'text-secondary'
+                    }`}
+                  >
+                    Moderador
                   </button>
                 </div>
 
@@ -130,6 +141,26 @@ function HomeNavbar({
                     <Plus size={16} />
                     <span className="d-none d-lg-inline">Publicar Obra</span>
                   </button>
+                )}
+
+                {userRole === 'moderador' && (
+                  <>
+                    <ModeratorNotificationBell
+                      notifications={moderatorNotifications}
+                      onOpenModerator={onOpenModerator}
+                      onMarkAllRead={onMarkAllNotificationsRead}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onOpenModerator()}
+                      className="btn btn-sm btn-framer rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+                    >
+                      <ShieldCheck size={16} />
+                      <span className="d-none d-lg-inline">
+                        Painel de Moderação
+                      </span>
+                    </button>
+                  </>
                 )}
 
                 <button
@@ -182,6 +213,50 @@ function HomeNavbar({
               onChange={(e) => onSearchChange(e.target.value)}
             />
           </div>
+
+          {isAuthenticated && (
+            <div className="d-flex justify-content-center mt-2">
+              <div
+                className="btn-group btn-group-sm bg-framer-surface p-1 rounded-pill border border-framer-subtle"
+                role="group"
+                aria-label="Alternar perfil no celular"
+              >
+                <button
+                  type="button"
+                  onClick={() => onRoleChange('comprador')}
+                  className={`btn btn-sm rounded-pill px-2.5 fw-semibold border-0 ${
+                    userRole === 'comprador'
+                      ? 'bg-white text-dark shadow-sm'
+                      : 'text-secondary'
+                  }`}
+                >
+                  Comprador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRoleChange('artista')}
+                  className={`btn btn-sm rounded-pill px-2.5 fw-semibold border-0 ${
+                    userRole === 'artista'
+                      ? 'btn-framer shadow-sm'
+                      : 'text-secondary'
+                  }`}
+                >
+                  Artista
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRoleChange('moderador')}
+                  className={`btn btn-sm rounded-pill px-2.5 fw-semibold border-0 ${
+                    userRole === 'moderador'
+                      ? 'btn-framer shadow-sm'
+                      : 'text-secondary'
+                  }`}
+                >
+                  Moderador
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

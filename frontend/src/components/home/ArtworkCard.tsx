@@ -1,4 +1,4 @@
-import { Layers, MessageCircle, ShoppingBag, Trash2 } from 'lucide-react';
+import { Layers, MessageCircle, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
 import type { Artwork } from '../../types/artwork';
 
 interface ArtworkCardProps {
@@ -18,6 +18,9 @@ function ArtworkCard({
   onAddToCart,
   onDeleteRequest,
 }: ArtworkCardProps) {
+  const hasHumanAuthorshipSeal =
+    artwork.hasHumanAuthorshipSeal ?? artwork.moderationStatus === 'approved';
+
   return (
     <article className="framer-card h-100 d-flex flex-column">
       <div className="ratio ratio-4x3 position-relative overflow-hidden bg-framer-surface">
@@ -59,6 +62,19 @@ function ArtworkCard({
             {artwork.artistName}
           </span>
         </div>
+
+        {hasHumanAuthorshipSeal && (
+          <div className="mb-2">
+            <span
+              className="badge rounded-pill bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1 px-2.5 py-1 fw-semibold"
+              style={{ fontSize: '0.7rem' }}
+              title="Avaliada pela moderação: esta obra muito provavelmente não é feita por IA."
+            >
+              <ShieldCheck size={12} />
+              <span>Provável autoria humana (Anti-IA)</span>
+            </span>
+          </div>
+        )}
 
         <h3 className="h5 framer-serif fw-bold mb-1">{artwork.title}</h3>
         <p className="small text-secondary mb-3 flex-grow-1">
