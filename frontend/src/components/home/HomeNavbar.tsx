@@ -25,6 +25,7 @@ interface HomeNavbarProps {
   onOpenCart: () => void;
   onOpenModerator: (submissionId?: string, notificationId?: string) => void;
   onMarkAllNotificationsRead: () => void;
+  onOpenMyProfile: () => void;
 }
 
 function HomeNavbar({
@@ -41,6 +42,7 @@ function HomeNavbar({
   onOpenCart,
   onOpenModerator,
   onMarkAllNotificationsRead,
+  onOpenMyProfile,
 }: HomeNavbarProps) {
   return (
     <header className="sticky-top framer-navbar">
@@ -178,13 +180,16 @@ function HomeNavbar({
                 </button>
 
                 <div className="d-flex align-items-center gap-1 ps-2 border-start border-framer-subtle">
-                  <span
-                    className="rounded-circle bg-framer-surface border border-framer-subtle d-inline-flex align-items-center justify-content-center"
+                  <button
+                    type="button"
+                    onClick={onOpenMyProfile}
+                    className="btn btn-framer-outline rounded-circle p-0 d-inline-flex align-items-center justify-content-center"
                     style={{ width: '34px', height: '34px' }}
-                    title="Perfil do usuário"
+                    title="Meu perfil"
+                    aria-label="Abrir meu perfil"
                   >
                     <User size={16} />
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={onLogout}

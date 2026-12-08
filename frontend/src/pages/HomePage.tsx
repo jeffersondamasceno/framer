@@ -21,6 +21,7 @@ import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
 import CheckoutPage from './CheckoutPage';
 import ModeratorPage from './ModeratorPage';
+import ProfilePage from './ProfilePage';
 import {
   apiRequest,
   TOKEN_KEY,
@@ -40,6 +41,12 @@ import {
   saveUserCart,
 } from '../services/cart.service';
 import '../styles/home.css';
+
+const PROFILE_HASH_PATTERN = /^#\/perfil\/([\w-]+)$/;
+
+function readProfileIdFromHash(): string | null {
+  return window.location.hash.match(PROFILE_HASH_PATTERN)?.[1] ?? null;
+}
 
 interface HomePageProps {
   onNavigateToAuth?: () => void;
@@ -89,6 +96,11 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     },
   ]);
 
+  const [profileUserId, setProfileUserId] = useState<string | null>(
+    readProfileIdFromHash
+  );
+  const [profileRefreshKey, setProfileRefreshKey] = useState(0);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -129,6 +141,12 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   }, []);
 
   useEffect(() => {
+    const syncProfileWithHash = () => setProfileUserId(readProfileIdFromHash());
+    window.addEventListener('hashchange', syncProfileWithHash);
+    return () => window.removeEventListener('hashchange', syncProfileWithHash);
+  }, []);
+
+  useEffect(() => {
     setIsLoadingArtworks(true);
     listArtworks()
       .then((fetchedArtworks) => {
@@ -162,6 +180,36 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         currentUser &&
         artwork.artistId === currentUser.id
     );
+  };
+
+  const handleOpenProfile = (userId: string) => {
+    setIsCheckoutOpen(false);
+    setIsModeratorOpen(false);
+    setIsCartOpen(false);
+    if (readProfileIdFromHash() !== userId) {
+      window.location.hash = `/perfil/${userId}`;
+    }
+    setProfileUserId(userId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCloseProfile = () => {
+    if (readProfileIdFromHash()) {
+      window.history.pushState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+    setProfileUserId(null);
+  };
+
+  const handleOpenMyProfile = () => {
+    if (!currentUser) {
+      showToast('Aguarde o carregamento da sua conta e tente novamente.');
+      return;
+    }
+    handleOpenProfile(currentUser.id);
   };
 
   const handleOpenAuth = () => {
@@ -211,6 +259,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       localStorage.setItem(TOKEN_KEY, data.token);
       setCurrentUser(data.user);
       setUserRole(data.user.role);
+      setProfileRefreshKey((key) => key + 1);
 
       if (data.user.role !== 'moderador') {
         setIsModeratorOpen(false);
@@ -229,6 +278,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       );
       return [newArtwork, ...withoutMocks];
     });
+    setProfileRefreshKey((key) => key + 1);
     showToast(
       `Obra "${newArtwork.title}" publicada na vitrine e enviada para análise da moderação!`
     );
@@ -245,6 +295,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         prev.filter((item) => item.id !== artworkToDelete.id)
       );
       updateCart((prev) => removeItemFromCart(prev, artworkToDelete.id));
+      setProfileRefreshKey((key) => key + 1);
 
       if (selectedArtwork?.id === artworkToDelete.id) {
         setSelectedArtwork(null);
@@ -484,84 +535,108 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onOpenCart={() => setIsCartOpen(true)}
         onOpenModerator={handleOpenModerator}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+        onOpenMyProfile={handleOpenMyProfile}
       />
 
-      <HeroBanner
-        isAuthenticated={isAuthenticated}
-        onExploreClick={scrollToCatalog}
-        onStartSellingClick={() => {
-          if (!isAuthenticated) {
-            handleOpenAuth();
-            return;
+      {profileUserId ? (
+        <ProfilePage
+          key={profileUserId}
+          userId={profileUserId}
+          isAuthenticated={isAuthenticated}
+          refreshKey={profileRefreshKey}
+          isArtworkOwner={isArtworkOwner}
+          onBack={handleCloseProfile}
+          onRequireAuth={handleOpenAuth}
+          onShowToast={showToast}
+          onOpenProcess={setSelectedArtwork}
+          onOpenChat={handleOpenChat}
+          onAddToCart={handleAddToCart}
+          onDeleteRequest={setArtworkToDelete}
+          onProfileUpdated={({ name }) =>
+            setCurrentUser((prev) => (prev ? { ...prev, name } : prev))
           }
-          handleRoleChange('artista');
-        }}
-      />
-
-      <main className="container py-5 flex-grow-1">
-        <CatalogFilters
-          selectedCategory={selectedCategory}
-          maxPrice={maxPrice}
-          onlyDocumentedProcess={onlyDocumentedProcess}
-          onlyVerifiedSeal={onlyVerifiedSeal}
-          onSelectCategory={setSelectedCategory}
-          onMaxPriceChange={setMaxPrice}
-          onToggleDocumentedProcess={setOnlyDocumentedProcess}
-          onToggleVerifiedSeal={setOnlyVerifiedSeal}
         />
+      ) : (
+        <>
+          <HeroBanner
+            isAuthenticated={isAuthenticated}
+            onExploreClick={scrollToCatalog}
+            onStartSellingClick={() => {
+              if (!isAuthenticated) {
+                handleOpenAuth();
+                return;
+              }
+              handleRoleChange('artista');
+            }}
+          />
 
-        <div className="d-flex align-items-center justify-content-between mb-4">
-          <h2 className="h4 framer-serif fw-bold mb-0">Vitrine de Obras</h2>
-          <span className="small text-secondary">
-            {isLoadingArtworks
-              ? 'Carregando obras...'
-              : `${filteredArtworks.length} ${
-                  filteredArtworks.length === 1
-                    ? 'obra encontrada'
-                    : 'obras encontradas'
-                }`}
-          </span>
-        </div>
+          <main className="container py-5 flex-grow-1">
+            <CatalogFilters
+              selectedCategory={selectedCategory}
+              maxPrice={maxPrice}
+              onlyDocumentedProcess={onlyDocumentedProcess}
+              onlyVerifiedSeal={onlyVerifiedSeal}
+              onSelectCategory={setSelectedCategory}
+              onMaxPriceChange={setMaxPrice}
+              onToggleDocumentedProcess={setOnlyDocumentedProcess}
+              onToggleVerifiedSeal={setOnlyVerifiedSeal}
+            />
 
-        {filteredArtworks.length === 0 ? (
-          <div className="text-center py-5 bg-white rounded-4 border border-framer-subtle">
-            <p className="fw-semibold mb-1">
-              Nenhuma obra corresponde aos filtros selecionados.
-            </p>
-            <small className="text-secondary d-block mb-3">
-              Tente ajustar a categoria ou ampliar a faixa de preço.
-            </small>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedCategory('Todas');
-                setMaxPrice(1500);
-                setOnlyDocumentedProcess(false);
-                setOnlyVerifiedSeal(false);
-              }}
-              className="btn btn-sm btn-framer rounded-pill px-4"
-            >
-              Limpar Filtros
-            </button>
-          </div>
-        ) : (
-          <div className="row g-4">
-            {filteredArtworks.map((artwork) => (
-              <div key={artwork.id} className="col-12 col-sm-6 col-lg-3">
-                <ArtworkCard
-                  artwork={artwork}
-                  isOwner={isArtworkOwner(artwork)}
-                  onOpenProcess={setSelectedArtwork}
-                  onOpenChat={handleOpenChat}
-                  onAddToCart={handleAddToCart}
-                  onDeleteRequest={setArtworkToDelete}
-                />
+            <div className="d-flex align-items-center justify-content-between mb-4">
+              <h2 className="h4 framer-serif fw-bold mb-0">Vitrine de Obras</h2>
+              <span className="small text-secondary">
+                {isLoadingArtworks
+                  ? 'Carregando obras...'
+                  : `${filteredArtworks.length} ${
+                      filteredArtworks.length === 1
+                        ? 'obra encontrada'
+                        : 'obras encontradas'
+                    }`}
+              </span>
+            </div>
+
+            {filteredArtworks.length === 0 ? (
+              <div className="text-center py-5 bg-white rounded-4 border border-framer-subtle">
+                <p className="fw-semibold mb-1">
+                  Nenhuma obra corresponde aos filtros selecionados.
+                </p>
+                <small className="text-secondary d-block mb-3">
+                  Tente ajustar a categoria ou ampliar a faixa de preço.
+                </small>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('Todas');
+                    setMaxPrice(1500);
+                    setOnlyDocumentedProcess(false);
+                    setOnlyVerifiedSeal(false);
+                  }}
+                  className="btn btn-sm btn-framer rounded-pill px-4"
+                >
+                  Limpar Filtros
+                </button>
               </div>
-            ))}
-          </div>
-        )}
-      </main>
+            ) : (
+              <div className="row g-4">
+                {filteredArtworks.map((artwork) => (
+                  <div key={artwork.id} className="col-12 col-sm-6 col-lg-3">
+                    <ArtworkCard
+                      artwork={artwork}
+                      isOwner={isArtworkOwner(artwork)}
+                      onOpenProcess={setSelectedArtwork}
+                      onOpenChat={handleOpenChat}
+                      onAddToCart={handleAddToCart}
+                      onDeleteRequest={setArtworkToDelete}
+                      onOpenArtist={handleOpenProfile}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </main>
+        </>
+      )}
 
       <NewArtworkModal
         isOpen={isNewArtworkOpen}
@@ -576,6 +651,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onOpenChat={handleOpenChat}
         onAddToCart={handleAddToCart}
         onDeleteRequest={setArtworkToDelete}
+        onOpenArtist={handleOpenProfile}
       />
 
       <DeleteArtworkModal

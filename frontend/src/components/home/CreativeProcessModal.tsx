@@ -19,6 +19,7 @@ interface CreativeProcessModalProps {
   onOpenChat: (artwork: Artwork) => void;
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest?: (artwork: Artwork) => void;
+  onOpenArtist?: (artistId: string) => void;
 }
 
 function CreativeProcessModal({
@@ -28,6 +29,7 @@ function CreativeProcessModal({
   onOpenChat,
   onAddToCart,
   onDeleteRequest,
+  onOpenArtist,
 }: CreativeProcessModalProps) {
   if (!artwork) return null;
 
@@ -77,7 +79,23 @@ function CreativeProcessModal({
                 {artwork.title}
               </h4>
               <p className="small text-secondary mb-2">
-                por <strong className="text-dark">{artwork.artistName}</strong> (
+                por{' '}
+                {onOpenArtist && artwork.artistId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenArtist(artwork.artistId!);
+                    }}
+                    className="framer-artist-link fw-bold text-dark"
+                    title={`Ver perfil de ${artwork.artistName}`}
+                  >
+                    {artwork.artistName}
+                  </button>
+                ) : (
+                  <strong className="text-dark">{artwork.artistName}</strong>
+                )}{' '}
+                (
                 {artwork.artistHandle})
               </p>
               <p className="small text-secondary mb-3">{artwork.description}</p>

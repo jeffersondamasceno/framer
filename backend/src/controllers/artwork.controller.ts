@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
 import { UPLOADS_DIR } from '../middlewares/upload.middleware';
 import {
   createArtworkSchema,
@@ -64,15 +65,7 @@ function parseCreativeProcessBody(
   });
 }
 
-function formatArtworkResponse(artwork: any) {
-  const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
-    artwork.artist.name
-  )}&background=random`;
-
-  const generatedHandle =
-    artwork.artist.handle ||
-    `@${artwork.artist.name.toLowerCase().replace(/\s+/g, '')}`;
-
+export function formatArtworkResponse(artwork: any) {
   return {
     id: artwork.id,
     title: artwork.title,
@@ -85,8 +78,8 @@ function formatArtworkResponse(artwork: any) {
     isAvailable: artwork.isAvailable,
     artistId: artwork.artist.id,
     artistName: artwork.artist.name,
-    artistAvatar: artwork.artist.avatarUrl || defaultAvatar,
-    artistHandle: generatedHandle,
+    artistAvatar: resolveAvatarUrl(artwork.artist),
+    artistHandle: resolveHandle(artwork.artist),
     hasDocumentedProcess: artwork.creativeProcess.length > 0,
     creativeProcess: artwork.creativeProcess,
     moderationStatus: artwork.moderationStatus,

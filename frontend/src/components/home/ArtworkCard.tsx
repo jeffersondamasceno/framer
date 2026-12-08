@@ -8,6 +8,7 @@ interface ArtworkCardProps {
   onOpenChat: (artwork: Artwork) => void;
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest?: (artwork: Artwork) => void;
+  onOpenArtist?: (artistId: string) => void;
 }
 
 function ArtworkCard({
@@ -17,7 +18,10 @@ function ArtworkCard({
   onOpenChat,
   onAddToCart,
   onDeleteRequest,
+  onOpenArtist,
 }: ArtworkCardProps) {
+  const canOpenArtist = Boolean(onOpenArtist && artwork.artistId);
+
   const hasHumanAuthorshipSeal =
     artwork.hasHumanAuthorshipSeal ?? artwork.moderationStatus === 'approved';
 
@@ -51,17 +55,34 @@ function ArtworkCard({
       </div>
 
       <div className="p-3 p-md-4 d-flex flex-column flex-grow-1">
-        <div className="d-flex align-items-center gap-2 mb-2">
-          <img
-            src={artwork.artistAvatar}
-            alt={artwork.artistName}
-            className="rounded-circle object-fit-cover border border-framer-subtle"
-            style={{ width: '26px', height: '26px' }}
-          />
-          <span className="small text-secondary fw-medium text-truncate">
-            {artwork.artistName}
-          </span>
-        </div>
+        {canOpenArtist ? (
+          <button
+            type="button"
+            onClick={() => onOpenArtist?.(artwork.artistId!)}
+            className="framer-artist-link d-flex align-items-center gap-2 mb-2 small text-secondary fw-medium mw-100"
+            title={`Ver perfil de ${artwork.artistName}`}
+          >
+            <img
+              src={artwork.artistAvatar}
+              alt=""
+              className="rounded-circle object-fit-cover border border-framer-subtle flex-shrink-0"
+              style={{ width: '26px', height: '26px' }}
+            />
+            <span className="text-truncate">{artwork.artistName}</span>
+          </button>
+        ) : (
+          <div className="d-flex align-items-center gap-2 mb-2">
+            <img
+              src={artwork.artistAvatar}
+              alt={artwork.artistName}
+              className="rounded-circle object-fit-cover border border-framer-subtle"
+              style={{ width: '26px', height: '26px' }}
+            />
+            <span className="small text-secondary fw-medium text-truncate">
+              {artwork.artistName}
+            </span>
+          </div>
+        )}
 
         {hasHumanAuthorshipSeal && (
           <div className="mb-2">

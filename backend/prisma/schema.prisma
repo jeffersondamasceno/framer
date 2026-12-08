@@ -34,6 +34,7 @@ model User {
   role             UserRole  @default(comprador)
   avatarUrl        String?   @map("avatar_url")
   handle           String?   @unique
+  bio              String?
   resetToken       String?   @map("reset_token")
   resetTokenExpiry DateTime? @map("reset_token_expiry")
   createdAt        DateTime  @default(now()) @map("created_at")
@@ -41,6 +42,8 @@ model User {
 
   artworks          Artwork[]
   moderatedArtworks Artwork[] @relation("ModeratedArtworks")
+  following         Follow[]  @relation("UserFollowing")
+  followers         Follow[]  @relation("UserFollowers")
 
   @@map("users")
 }
@@ -102,4 +105,17 @@ model ModeratorNotification {
   artwork    Artwork  @relation(fields: [artworkId], references: [id], onDelete: Cascade)
 
   @@map("moderator_notifications")
+}
+
+model Follow {
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower    User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
 }

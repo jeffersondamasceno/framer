@@ -33,3 +33,18 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
     res.status(401).json({ message: 'Token inválido ou expirado.' });
   }
 }
+
+export function optionalAuthMiddleware(req: Request, _res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    try {
+      const secret = process.env.JWT_SECRET as string;
+      req.user = jwt.verify(authHeader.split(' ')[1], secret) as AuthPayload;
+    } catch {
+      req.user = undefined;
+    }
+  }
+
+  next();
+}
