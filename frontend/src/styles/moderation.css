@@ -136,3 +136,35 @@
   background-color: rgba(220, 53, 69, 0.06);
   box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.15);
 }
+
+.framer-mod-tabs {
+  border-bottom: 1px solid var(--framer-border);
+}
+
+.framer-mod-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--framer-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.framer-mod-tab:hover {
+  color: var(--framer-ink);
+}
+
+.framer-mod-tab.is-active {
+  color: var(--framer-primary);
+  border-bottom-color: var(--framer-primary);
+}
+
+.framer-mod-tab .badge {
+  font-size: 0.68rem;
+}

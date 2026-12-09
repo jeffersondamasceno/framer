@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
+  Flag,
   Layers,
   Lock,
   Mail,
@@ -37,6 +38,7 @@ interface ProfilePageProps {
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest: (artwork: Artwork) => void;
   onProfileUpdated?: (data: { name: string }) => void;
+  onReportUser?: (profile: UserProfile) => void;
 }
 
 const ROLE_LABELS: Record<ProfileRole, string> = {
@@ -68,6 +70,7 @@ function ProfilePage({
   onAddToCart,
   onDeleteRequest,
   onProfileUpdated,
+  onReportUser,
 }: ProfilePageProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -286,23 +289,36 @@ function ProfilePage({
                   </button>
                 )
               ) : (
-                <button
-                  type="button"
-                  onClick={handleToggleFollow}
-                  disabled={isFollowPending}
-                  aria-pressed={profile.isFollowing}
-                  className={`btn btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1 framer-follow-btn ${
-                    profile.isFollowing ? 'btn-framer-outline is-following' : 'btn-framer'
-                  }`}
-                >
-                  {profile.isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
-                  <span className="framer-follow-label">
-                    {profile.isFollowing ? 'Seguindo' : 'Seguir'}
-                  </span>
-                  {profile.isFollowing && (
-                    <span className="framer-unfollow-label">Deixar de seguir</span>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleFollow}
+                    disabled={isFollowPending}
+                    aria-pressed={profile.isFollowing}
+                    className={`btn btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1 framer-follow-btn ${
+                      profile.isFollowing ? 'btn-framer-outline is-following' : 'btn-framer'
+                    }`}
+                  >
+                    {profile.isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
+                    <span className="framer-follow-label">
+                      {profile.isFollowing ? 'Seguindo' : 'Seguir'}
+                    </span>
+                    {profile.isFollowing && (
+                      <span className="framer-unfollow-label">Deixar de seguir</span>
+                    )}
+                  </button>
+                  {onReportUser && (
+                    <button
+                      type="button"
+                      onClick={() => onReportUser(profile)}
+                      className="btn btn-sm btn-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1 text-secondary"
+                      title={`Denunciar ${profile.name}`}
+                    >
+                      <Flag size={14} />
+                      <span className="d-none d-sm-inline">Denunciar</span>
+                    </button>
                   )}
-                </button>
+                </>
               )}
             </div>
           </div>

@@ -4,6 +4,8 @@ import { CheckCircle2 } from 'lucide-react';
 
 import { MOCK_ARTWORKS } from '../data/mockArtwork';
 import type { Artwork, CartItem } from '../types/artwork';
+import type { ReportSubject } from '../types/report';
+import type { UserProfile } from '../types/profile';
 import type {
   ModerationSubmission,
   ModeratorNotification,
@@ -17,6 +19,7 @@ import NewArtworkModal from '../components/home/NewArtworkModal';
 import DeleteArtworkModal from '../components/home/DeleteArtworkModal';
 import CartDrawer from '../components/home/CartDrawer';
 import ArtistChatModal from '../components/home/ArtistChatModal';
+import ReportModal from '../components/report/ReportModal';
 import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
 import CheckoutPage from './CheckoutPage';
@@ -100,6 +103,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     readProfileIdFromHash
   );
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
+
+  const [reportSubject, setReportSubject] = useState<ReportSubject | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -387,6 +392,40 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setChatMessage('');
   };
 
+  const openReport = (subject: ReportSubject) => {
+    if (!isAuthenticated) {
+      showToast('Entre na sua conta para enviar uma denúncia.');
+      handleOpenAuth();
+      return;
+    }
+    if (MOCK_ARTWORKS.some((mock) => mock.id === subject.id)) {
+      showToast('Obras de demonstração não podem ser denunciadas.');
+      return;
+    }
+    setReportSubject(subject);
+  };
+
+  const handleReportArtwork = (artwork: Artwork) => {
+    setSelectedArtwork(null);
+    openReport({
+      type: 'artwork',
+      id: artwork.id,
+      title: artwork.title,
+      imageUrl: artwork.imageUrl,
+      subtitle: `por ${artwork.artistName} (${artwork.artistHandle})`,
+    });
+  };
+
+  const handleReportUser = (profile: UserProfile) => {
+    openReport({
+      type: 'user',
+      id: profile.id,
+      name: profile.name,
+      avatarUrl: profile.avatarUrl,
+      handle: profile.handle,
+    });
+  };
+
   const scrollToCatalog = () => {
     document
       .getElementById('vitrine-filtros')
@@ -478,6 +517,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           onShowToast={showToast}
           onReviewSuccess={handleReviewSuccess}
           onNotificationsChange={setModeratorNotifications}
+          onOpenProfile={handleOpenProfile}
         />
       </>
     );
@@ -555,6 +595,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           onProfileUpdated={({ name }) =>
             setCurrentUser((prev) => (prev ? { ...prev, name } : prev))
           }
+          onReportUser={handleReportUser}
         />
       ) : (
         <>
@@ -652,6 +693,13 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onAddToCart={handleAddToCart}
         onDeleteRequest={setArtworkToDelete}
         onOpenArtist={handleOpenProfile}
+        onReport={handleReportArtwork}
+      />
+
+      <ReportModal
+        subject={reportSubject}
+        onClose={() => setReportSubject(null)}
+        onSubmitted={showToast}
       />
 
       <DeleteArtworkModal

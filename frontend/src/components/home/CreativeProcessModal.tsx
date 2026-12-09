@@ -1,6 +1,7 @@
 import {
   FileText,
   Film,
+  Flag,
   Image as ImageIcon,
   Layers,
   MessageCircle,
@@ -20,6 +21,7 @@ interface CreativeProcessModalProps {
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest?: (artwork: Artwork) => void;
   onOpenArtist?: (artistId: string) => void;
+  onReport?: (artwork: Artwork) => void;
 }
 
 function CreativeProcessModal({
@@ -30,6 +32,7 @@ function CreativeProcessModal({
   onAddToCart,
   onDeleteRequest,
   onOpenArtist,
+  onReport,
 }: CreativeProcessModalProps) {
   if (!artwork) return null;
 
@@ -148,6 +151,17 @@ function CreativeProcessModal({
                   <span className="fw-semibold">{artwork.dimensions}</span>
                 </div>
               </div>
+
+              {!isOwner && onReport && (
+                <button
+                  type="button"
+                  onClick={() => onReport(artwork)}
+                  className="framer-report-link mt-3"
+                >
+                  <Flag size={13} />
+                  Denunciar obra
+                </button>
+              )}
             </div>
 
             <div className="col-md-7">

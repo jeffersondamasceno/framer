@@ -26,6 +26,17 @@ enum ModerationStatus {
   changes_requested
 }
 
+enum ReportTargetType {
+  user
+  artwork
+}
+
+enum ReportStatus {
+  pending
+  resolved
+  dismissed
+}
+
 model User {
   id               String    @id @default(uuid())
   name             String
@@ -44,6 +55,9 @@ model User {
   moderatedArtworks Artwork[] @relation("ModeratedArtworks")
   following         Follow[]  @relation("UserFollowing")
   followers         Follow[]  @relation("UserFollowers")
+  reportsMade       Report[]  @relation("ReportsMade")
+  reportsReceived   Report[]  @relation("ReportsReceived")
+  reportsResolved   Report[]  @relation("ReportsResolved")
 
   @@map("users")
 }
@@ -74,6 +88,7 @@ model Artwork {
 
   creativeProcess     CreativeProcessStep[]
   notifications       ModeratorNotification[]
+  reports             Report[]
 
   @@map("artworks")
 }
@@ -118,4 +133,33 @@ model Follow {
   @@id([followerId, followingId])
   @@index([followingId])
   @@map("follows")
+}
+
+
+model Report {
+  id             String           @id @default(uuid())
+  targetType     ReportTargetType @map("target_type")
+  reason         String
+  details        String?
+  status         ReportStatus     @default(pending)
+  resolutionNote String?          @map("resolution_note")
+  resolvedAt     DateTime?        @map("resolved_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  reporterId     String           @map("reporter_id")
+  reporter       User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  reportedUserId String?          @map("reported_user_id")
+  reportedUser   User?            @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  artworkId      String?          @map("artwork_id")
+  artwork        Artwork?         @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  resolvedById   String?          @map("resolved_by_id")
+  resolvedBy     User?            @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@index([artworkId])
+  @@map("reports")
 }

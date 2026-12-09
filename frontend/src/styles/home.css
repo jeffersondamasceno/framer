@@ -175,3 +175,44 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.framer-report-option {
+  border: 1.5px solid var(--framer-border);
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.framer-report-option:hover {
+  border-color: rgba(220, 53, 69, 0.45);
+}
+
+.framer-report-option.is-active {
+  border-color: #dc3545;
+  background-color: rgba(220, 53, 69, 0.05);
+}
+
+.framer-report-option .form-check-input:checked {
+  background-color: #dc3545;
+  border-color: #dc3545;
+}
+
+.framer-report-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  color: var(--framer-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.framer-report-link:hover,
+.framer-report-link:focus-visible {
+  color: #dc3545;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { ModerationController } from '../controllers/moderation.controller';
+import { ReportController } from '../controllers/report.controller';
 import { authMiddleware } from '../middlewares/auth.middleware';
 import { requireModeratorRole } from '../middlewares/role.middleware';
 
@@ -30,5 +31,8 @@ moderationRoutes.patch(
   '/notifications/:id/read',
   moderationController.markNotificationRead
 );
+
+moderationRoutes.get('/reports', ReportController.list);
+moderationRoutes.patch('/reports/:id/resolve', ReportController.resolve);
 
 export { moderationRoutes };

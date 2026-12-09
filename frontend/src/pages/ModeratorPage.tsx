@@ -4,8 +4,11 @@ import {
   BellRing,
   CheckCircle2,
   Clock,
+  Flag,
+  Image as ImageIcon,
   RefreshCw,
   ShieldCheck,
+  User,
   X,
   XCircle,
 } from 'lucide-react';
@@ -15,6 +18,12 @@ import type {
   ModeratorNotification,
   QueueStatusFilter,
 } from '../types/moderation';
+import type {
+  ModerationReport,
+  ReportCounts,
+  ReportStatusFilter,
+  ReportTypeFilter,
+} from '../types/report';
 import {
   listModerationSubmissions,
   listModeratorNotifications,
@@ -24,9 +33,16 @@ import {
   submitModerationReview,
   type ReviewSubmissionPayload,
 } from '../services/moderation.service';
+import {
+  listReports,
+  resolveReport,
+  type ResolveReportPayload,
+} from '../services/report.service';
 import ModeratorNotificationBell from '../components/moderation/ModeratorNotificationBell';
 import SubmissionInspector from '../components/moderation/SubmissionInspector';
 import SubmissionQueue from '../components/moderation/SubmissionQueue';
+import ReportQueue from '../components/moderation/ReportQueue';
+import ReportInspector from '../components/moderation/ReportInspector';
 import HomeFooter from '../components/home/HomeFooter';
 import '../styles/moderation.css';
 
@@ -36,7 +52,10 @@ interface ModeratorPageProps {
   onShowToast?: (message: string) => void;
   onReviewSuccess?: (submission: ModerationSubmission) => void;
   onNotificationsChange?: (notifications: ModeratorNotification[]) => void;
+  onOpenProfile?: (userId: string) => void;
 }
+
+type ModeratorTab = 'authorship' | 'reports';
 
 const INITIAL_COUNTS: ModerationCounts = {
   all: 0,
@@ -47,13 +66,24 @@ const INITIAL_COUNTS: ModerationCounts = {
   unreadNotifications: 0,
 };
 
+const INITIAL_REPORT_COUNTS: ReportCounts = {
+  all: 0,
+  pending: 0,
+  resolved: 0,
+  dismissed: 0,
+  pendingUser: 0,
+  pendingArtwork: 0,
+};
+
 function ModeratorPage({
   initialSubmissionId,
   onBackToHome,
   onShowToast,
   onReviewSuccess,
   onNotificationsChange,
+  onOpenProfile,
 }: ModeratorPageProps) {
+  const [activeTab, setActiveTab] = useState<ModeratorTab>('authorship');
   const [submissions, setSubmissions] = useState<ModerationSubmission[]>([]);
   const [counts, setCounts] = useState<ModerationCounts>(INITIAL_COUNTS);
   const [notifications, setNotifications] = useState<ModeratorNotification[]>([]);
@@ -68,6 +98,20 @@ function ModeratorPage({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
+
+  const [reports, setReports] = useState<ModerationReport[]>([]);
+  const [reportCounts, setReportCounts] = useState<ReportCounts>(
+    INITIAL_REPORT_COUNTS
+  );
+  const [selectedReportId, setSelectedReportId] = useState('');
+  const [reportStatusFilter, setReportStatusFilter] =
+    useState<ReportStatusFilter>('pending');
+  const [reportTypeFilter, setReportTypeFilter] =
+    useState<ReportTypeFilter>('all');
+  const [isLoadingReports, setIsLoadingReports] = useState(true);
+  const [reportsLoadError, setReportsLoadError] = useState<string | null>(null);
+  const [isResolvingReport, setIsResolvingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const [zoomMedia, setZoomMedia] = useState<{
     url: string;
@@ -125,6 +169,70 @@ function ModeratorPage({
   useEffect(() => {
     fetchModerationData(statusFilter, searchQuery);
   }, [fetchModerationData, statusFilter, searchQuery]);
+
+  const fetchReports = useCallback(
+    async (status: ReportStatusFilter, type: ReportTypeFilter) => {
+      setIsLoadingReports(true);
+      setReportsLoadError(null);
+      try {
+        const response = await listReports(status, type);
+        setReports(response.reports);
+        setReportCounts(response.counts);
+        setSelectedReportId((prev) =>
+          response.reports.some((item) => item.id === prev)
+            ? prev
+            : (response.reports[0]?.id ?? '')
+        );
+      } catch (err) {
+        setReportsLoadError(
+          err instanceof Error ? err.message : 'Erro ao carregar denúncias.'
+        );
+      } finally {
+        setIsLoadingReports(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    fetchReports(reportStatusFilter, reportTypeFilter);
+  }, [fetchReports, reportStatusFilter, reportTypeFilter]);
+
+  const selectedReport =
+    reports.find((item) => item.id === selectedReportId) ?? reports[0] ?? null;
+
+  const handleResolveReport = async (payload: ResolveReportPayload) => {
+    if (!selectedReport) return;
+
+    setIsResolvingReport(true);
+    setReportError(null);
+    try {
+      const response = await resolveReport(selectedReport.id, payload);
+      onShowToast?.(response.message);
+      await fetchReports(reportStatusFilter, reportTypeFilter);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao registrar decisão.';
+      setReportError(msg);
+      onShowToast?.(msg);
+    } finally {
+      setIsResolvingReport(false);
+    }
+  };
+
+  const handleOpenArtworkReview = (artworkId: string) => {
+    setActiveTab('authorship');
+    setStatusFilter('all');
+    setSearchQuery('');
+    setSelectedId(artworkId);
+    setReviewError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRefresh = () => {
+    fetchModerationData(statusFilter, searchQuery);
+    fetchReports(reportStatusFilter, reportTypeFilter);
+  };
 
   const selectedSubmission =
     submissions.find((item) => item.id === selectedId) ?? submissions[0] ?? null;
@@ -265,12 +373,15 @@ function ModeratorPage({
           <div className="d-flex align-items-center gap-2">
             <button
               type="button"
-              onClick={() => fetchModerationData(statusFilter, searchQuery)}
-              disabled={isLoading}
+              onClick={handleRefresh}
+              disabled={isLoading || isLoadingReports}
               className="btn btn-sm btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
-              title="Atualizar fila e notificações"
+              title="Atualizar fila, denúncias e notificações"
             >
-              <RefreshCw size={14} className={isLoading ? 'spin' : ''} />
+              <RefreshCw
+                size={14}
+                className={isLoading || isLoadingReports ? 'spin' : ''}
+              />
               <span className="d-none d-md-inline">Atualizar</span>
             </button>
 
@@ -294,87 +405,171 @@ function ModeratorPage({
                 <ShieldCheck size={14} />
                 Central de Curadoria &amp; Verificação
               </span>
-              <h1 className="h2 framer-serif fw-bold mb-1">
-                Verificação de Processo Artístico
-              </h1>
-              <p className="small text-secondary mb-0" style={{ maxWidth: '640px' }}>
-                Inspecione as obras enviadas pelos artistas, compare os esboços,
-                etapas em andamento e timelapses e registre o parecer sobre o
-                selo de provável autoria humana (Anti-IA).
-              </p>
+              {activeTab === 'authorship' ? (
+                <>
+                  <h1 className="h2 framer-serif fw-bold mb-1">
+                    Verificação de Processo Artístico
+                  </h1>
+                  <p className="small text-secondary mb-0" style={{ maxWidth: '640px' }}>
+                    Inspecione as obras enviadas pelos artistas, compare os esboços,
+                    etapas em andamento e timelapses e registre o parecer sobre o
+                    selo de provável autoria humana (Anti-IA).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="h2 framer-serif fw-bold mb-1">
+                    Denúncias da Comunidade
+                  </h1>
+                  <p className="small text-secondary mb-0" style={{ maxWidth: '640px' }}>
+                    Analise as denúncias de obras e usuários enviadas pela
+                    comunidade, verifique o conteúdo denunciado e registre se a
+                    denúncia é procedente ou improcedente.
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="col-lg-5">
-              <div className="row g-2">
-                <div className="col-6">
-                  <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
-                    <div>
-                      <small
-                        className="text-secondary d-block"
-                        style={{ fontSize: '0.72rem' }}
-                      >
-                        Aguardando análise
-                      </small>
-                      <span className="fs-4 fw-bold text-dark">
-                        {counts.pending}
-                      </span>
+              {activeTab === 'authorship' ? (
+                <div className="row g-2">
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Aguardando análise
+                        </small>
+                        <span className="fs-4 fw-bold text-dark">
+                          {counts.pending}
+                        </span>
+                      </div>
+                      <Clock size={20} className="text-framer" />
                     </div>
-                    <Clock size={20} className="text-framer" />
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Notificações novas
+                        </small>
+                        <span className="fs-4 fw-bold text-framer">
+                          {counts.unreadNotifications}
+                        </span>
+                      </div>
+                      <BellRing size={20} className="text-framer" />
+                    </div>
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Com selo Anti-IA
+                        </small>
+                        <span className="fs-4 fw-bold text-success">
+                          {counts.approved}
+                        </span>
+                      </div>
+                      <CheckCircle2 size={20} className="text-success" />
+                    </div>
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Selo rejeitado
+                        </small>
+                        <span className="fs-4 fw-bold text-danger">
+                          {counts.rejected}
+                        </span>
+                      </div>
+                      <XCircle size={20} className="text-danger" />
+                    </div>
                   </div>
                 </div>
-                <div className="col-6">
-                  <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
-                    <div>
-                      <small
-                        className="text-secondary d-block"
-                        style={{ fontSize: '0.72rem' }}
-                      >
-                        Notificações novas
-                      </small>
-                      <span className="fs-4 fw-bold text-framer">
-                        {counts.unreadNotifications}
-                      </span>
+              ) : (
+                <div className="row g-2">
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Denúncias pendentes
+                        </small>
+                        <span className="fs-4 fw-bold text-danger">
+                          {reportCounts.pending}
+                        </span>
+                      </div>
+                      <Flag size={20} className="text-danger" />
                     </div>
-                    <BellRing size={20} className="text-framer" />
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Sobre obras
+                        </small>
+                        <span className="fs-4 fw-bold text-dark">
+                          {reportCounts.pendingArtwork}
+                        </span>
+                      </div>
+                      <ImageIcon size={20} className="text-framer" />
+                    </div>
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Sobre usuários
+                        </small>
+                        <span className="fs-4 fw-bold text-dark">
+                          {reportCounts.pendingUser}
+                        </span>
+                      </div>
+                      <User size={20} className="text-framer" />
+                    </div>
+                  </div>
+                  <div className="col-6">
+                    <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
+                      <div>
+                        <small
+                          className="text-secondary d-block"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          Procedentes
+                        </small>
+                        <span className="fs-4 fw-bold text-dark">
+                          {reportCounts.resolved}
+                        </span>
+                      </div>
+                      <CheckCircle2 size={20} className="text-success" />
+                    </div>
                   </div>
                 </div>
-                <div className="col-6">
-                  <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
-                    <div>
-                      <small
-                        className="text-secondary d-block"
-                        style={{ fontSize: '0.72rem' }}
-                      >
-                        Com selo Anti-IA
-                      </small>
-                      <span className="fs-4 fw-bold text-success">
-                        {counts.approved}
-                      </span>
-                    </div>
-                    <CheckCircle2 size={20} className="text-success" />
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="bg-white rounded-3 border border-framer-subtle p-3 d-flex align-items-center justify-content-between">
-                    <div>
-                      <small
-                        className="text-secondary d-block"
-                        style={{ fontSize: '0.72rem' }}
-                      >
-                        Selo rejeitado
-                      </small>
-                      <span className="fs-4 fw-bold text-danger">
-                        {counts.rejected}
-                      </span>
-                    </div>
-                    <XCircle size={20} className="text-danger" />
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
-          {latestUnreadNotification && (
+          {activeTab === 'authorship' && latestUnreadNotification && (
             <div className="framer-mod-alert rounded-4 p-3 mt-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
               <div className="d-flex align-items-center gap-3 min-w-0">
                 <span
@@ -425,44 +620,130 @@ function ModeratorPage({
       </section>
 
       <main className="container py-4 flex-grow-1">
-        {loadError && (
-          <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-4">
-            <span className="small">{loadError}</span>
-            <button
-              type="button"
-              onClick={() => fetchModerationData(statusFilter, searchQuery)}
-              className="btn btn-sm btn-outline-danger rounded-pill px-3"
-            >
-              Tentar novamente
-            </button>
-          </div>
+        <nav
+          className="framer-mod-tabs d-flex gap-1 mb-4"
+          role="tablist"
+          aria-label="Áreas da moderação"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'authorship'}
+            onClick={() => setActiveTab('authorship')}
+            className={`framer-mod-tab ${activeTab === 'authorship' ? 'is-active' : ''}`}
+          >
+            <ShieldCheck size={16} />
+            Verificação de autoria
+            {counts.pending > 0 && (
+              <span className="badge rounded-pill bg-framer-surface text-framer border border-framer-subtle">
+                {counts.pending}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'reports'}
+            onClick={() => setActiveTab('reports')}
+            className={`framer-mod-tab ${activeTab === 'reports' ? 'is-active' : ''}`}
+          >
+            <Flag size={16} />
+            Denúncias
+            {reportCounts.pending > 0 && (
+              <span className="badge rounded-pill bg-danger text-white">
+                {reportCounts.pending}
+              </span>
+            )}
+          </button>
+        </nav>
+
+        {activeTab === 'reports' ? (
+          <>
+            {reportsLoadError && (
+              <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-4">
+                <span className="small">{reportsLoadError}</span>
+                <button
+                  type="button"
+                  onClick={() => fetchReports(reportStatusFilter, reportTypeFilter)}
+                  className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            )}
+
+            <div className="row g-4 align-items-start">
+              <div className="col-lg-5 col-xl-4">
+                <ReportQueue
+                  reports={reports}
+                  selectedId={selectedReport?.id ?? ''}
+                  statusFilter={reportStatusFilter}
+                  typeFilter={reportTypeFilter}
+                  isLoading={isLoadingReports}
+                  onSelectReport={(id) => {
+                    setSelectedReportId(id);
+                    setReportError(null);
+                  }}
+                  onStatusFilterChange={setReportStatusFilter}
+                  onTypeFilterChange={setReportTypeFilter}
+                />
+              </div>
+
+              <div className="col-lg-7 col-xl-8">
+                <ReportInspector
+                  report={selectedReport}
+                  isLoading={isLoadingReports}
+                  isSubmitting={isResolvingReport}
+                  errorMessage={reportError}
+                  onResolve={handleResolveReport}
+                  onOpenArtworkReview={handleOpenArtworkReview}
+                  onOpenProfile={onOpenProfile}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {loadError && (
+              <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-4">
+                <span className="small">{loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => fetchModerationData(statusFilter, searchQuery)}
+                  className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            )}
+
+            <div className="row g-4 align-items-start">
+              <div className="col-lg-5 col-xl-4">
+                <SubmissionQueue
+                  submissions={submissions}
+                  selectedId={selectedSubmission?.id ?? ''}
+                  statusFilter={statusFilter}
+                  searchQuery={searchQuery}
+                  isLoading={isLoading}
+                  onSelectSubmission={handleSelectSubmission}
+                  onStatusFilterChange={setStatusFilter}
+                  onSearchChange={setSearchQuery}
+                />
+              </div>
+
+              <div className="col-lg-7 col-xl-8">
+                <SubmissionInspector
+                  submission={selectedSubmission}
+                  isLoading={isLoading}
+                  isSubmittingReview={isSubmittingReview}
+                  reviewError={reviewError}
+                  onInspectMedia={setZoomMedia}
+                  onSubmitReview={handleSubmitReview}
+                />
+              </div>
+            </div>
+          </>
         )}
-
-        <div className="row g-4 align-items-start">
-          <div className="col-lg-5 col-xl-4">
-            <SubmissionQueue
-              submissions={submissions}
-              selectedId={selectedSubmission?.id ?? ''}
-              statusFilter={statusFilter}
-              searchQuery={searchQuery}
-              isLoading={isLoading}
-              onSelectSubmission={handleSelectSubmission}
-              onStatusFilterChange={setStatusFilter}
-              onSearchChange={setSearchQuery}
-            />
-          </div>
-
-          <div className="col-lg-7 col-xl-8">
-            <SubmissionInspector
-              submission={selectedSubmission}
-              isLoading={isLoading}
-              isSubmittingReview={isSubmittingReview}
-              reviewError={reviewError}
-              onInspectMedia={setZoomMedia}
-              onSubmitReview={handleSubmitReview}
-            />
-          </div>
-        </div>
       </main>
 
       {zoomMedia && (
