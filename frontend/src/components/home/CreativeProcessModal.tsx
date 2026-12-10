@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Artwork } from '../../types/artwork';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 interface CreativeProcessModalProps {
   artwork: Artwork | null;
@@ -34,6 +35,11 @@ function CreativeProcessModal({
   onOpenArtist,
   onReport,
 }: CreativeProcessModalProps) {
+  useDocumentTitle(
+    artwork ? `${artwork.title} por ${artwork.artistName}` : null,
+    'overlay'
+  );
+
   if (!artwork) return null;
 
   const hasHumanAuthorshipSeal =

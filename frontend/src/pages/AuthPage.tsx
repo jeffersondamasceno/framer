@@ -6,6 +6,8 @@ import AuthSwitch from "../components/auth/AuthSwitch";
 import Banner from "../components/Banner/Banner";
 import type { AuthResponse } from "../services/api";
 
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+
 import "../styles/auth.css";
 
 type AuthMode = "signup" | "login";
@@ -19,6 +21,8 @@ function AuthPage({ initialMode = "signup", onAuthSuccess }: AuthPageProps) {
   const [authMode, setAuthMode] = useState<AuthMode>(initialMode);
 
   const isSignUp = authMode === "signup";
+
+  useDocumentTitle(isSignUp ? "Criar conta" : "Entrar");
 
   return (
     <main className="auth-page container-fluid">

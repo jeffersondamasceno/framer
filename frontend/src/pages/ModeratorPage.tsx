@@ -44,6 +44,7 @@ import SubmissionQueue from '../components/moderation/SubmissionQueue';
 import ReportQueue from '../components/moderation/ReportQueue';
 import ReportInspector from '../components/moderation/ReportInspector';
 import HomeFooter from '../components/home/HomeFooter';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import '../styles/moderation.css';
 
 interface ModeratorPageProps {
@@ -84,6 +85,9 @@ function ModeratorPage({
   onOpenProfile,
 }: ModeratorPageProps) {
   const [activeTab, setActiveTab] = useState<ModeratorTab>('authorship');
+  useDocumentTitle(
+    activeTab === 'reports' ? 'Moderação · Denúncias' : 'Moderação · Autoria'
+  );
   const [submissions, setSubmissions] = useState<ModerationSubmission[]>([]);
   const [counts, setCounts] = useState<ModerationCounts>(INITIAL_COUNTS);
   const [notifications, setNotifications] = useState<ModeratorNotification[]>([]);

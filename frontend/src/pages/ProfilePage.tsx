@@ -23,6 +23,7 @@ import {
   unfollowUser,
   updateMyProfile,
 } from '../services/user.service';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import '../styles/profile.css';
 
 interface ProfilePageProps {
@@ -81,6 +82,14 @@ function ProfilePage({
   const [draftName, setDraftName] = useState('');
   const [draftBio, setDraftBio] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  useDocumentTitle(
+    profile
+      ? `${profile.name} (${profile.handle})`
+      : isLoading
+        ? 'Carregando perfil...'
+        : 'Perfil não encontrado'
+  );
 
   useEffect(() => {
     let isActive = true;

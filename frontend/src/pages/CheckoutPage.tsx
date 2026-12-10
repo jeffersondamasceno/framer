@@ -36,6 +36,7 @@ import {
   validateCheckoutForm,
 } from '../utils/checkoutFormatters';
 import HomeFooter from '../components/home/HomeFooter';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 interface CheckoutPageProps {
   items: CartItem[];
@@ -110,6 +111,12 @@ function CheckoutPage({
     null
   );
   const [copiedCode, setCopiedCode] = useState(false);
+
+  useDocumentTitle(
+    completedOrder
+      ? `Pedido ${completedOrder.orderNumber} confirmado`
+      : 'Finalizar compra'
+  );
 
   const updateBuyerField = (field: keyof BuyerInfo, value: string) => {
     setBuyerInfo((prev) => ({ ...prev, [field]: value }));

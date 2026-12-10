@@ -43,6 +43,7 @@ import {
   removeItemFromCart,
   saveUserCart,
 } from '../services/cart.service';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import '../styles/home.css';
 
 const PROFILE_HASH_PATTERN = /^#\/perfil\/([\w-]+)$/;
@@ -107,6 +108,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [reportSubject, setReportSubject] = useState<ReportSubject | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const isShowingCatalog =
+    !showAuthModal && !isModeratorOpen && !isCheckoutOpen && !profileUserId;
+  useDocumentTitle(isShowingCatalog ? 'Vitrine de obras' : null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
