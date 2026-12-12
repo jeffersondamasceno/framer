@@ -1,14 +1,20 @@
 import { Router } from 'express';
 import { ArtworkController } from '../controllers/artwork.controller';
-import { authMiddleware } from '../middlewares/auth.middleware';
+import {
+  authMiddleware,
+  optionalAuthMiddleware,
+} from '../middlewares/auth.middleware';
 import { requireArtistRole } from '../middlewares/role.middleware';
 import { artworkUpload } from '../middlewares/upload.middleware';
 
 const artworkRoutes = Router();
 const artworkController = new ArtworkController();
 
-artworkRoutes.get('/', artworkController.list);
-artworkRoutes.get('/:id', artworkController.getById);
+artworkRoutes.get('/', optionalAuthMiddleware, artworkController.list);
+artworkRoutes.get('/:id', optionalAuthMiddleware, artworkController.getById);
+
+artworkRoutes.put('/:id/rating', authMiddleware, artworkController.rate);
+artworkRoutes.delete('/:id/rating', authMiddleware, artworkController.removeRating);
 
 artworkRoutes.get(
   '/artist/me',

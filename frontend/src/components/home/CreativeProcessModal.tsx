@@ -4,21 +4,21 @@ import {
   Flag,
   Image as ImageIcon,
   Layers,
-  MessageCircle,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
-import type { Artwork } from '../../types/artwork';
+import type { Artwork, RatingValue } from '../../types/artwork';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import ArtworkRating from './ArtworkRating';
 
 interface CreativeProcessModalProps {
   artwork: Artwork | null;
   isOwner?: boolean;
   onClose: () => void;
-  onOpenChat: (artwork: Artwork) => void;
+  onRate: (artwork: Artwork, value: RatingValue) => void;
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest?: (artwork: Artwork) => void;
   onOpenArtist?: (artistId: string) => void;
@@ -29,7 +29,7 @@ function CreativeProcessModal({
   artwork,
   isOwner = false,
   onClose,
-  onOpenChat,
+  onRate,
   onAddToCart,
   onDeleteRequest,
   onOpenArtist,
@@ -108,6 +108,15 @@ function CreativeProcessModal({
                 {artwork.artistHandle})
               </p>
               <p className="small text-secondary mb-3">{artwork.description}</p>
+
+              <div className="mb-3">
+                <ArtworkRating
+                  artwork={artwork}
+                  isOwner={isOwner}
+                  size="md"
+                  onRate={onRate}
+                />
+              </div>
 
               {hasHumanAuthorshipSeal && (
                 <div className="p-3 rounded-3 bg-success-subtle border border-success-subtle text-success-emphasis small mb-3">
@@ -242,30 +251,17 @@ function CreativeProcessModal({
                 Excluir Obra
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenChat(artwork);
-                  }}
-                  className="btn btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-2"
-                >
-                  <MessageCircle size={16} />
-                  Perguntar ao Artista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onAddToCart(artwork);
-                    onClose();
-                  }}
-                  className="btn btn-framer rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2"
-                >
-                  <ShoppingBag size={16} />
-                  Adicionar ao Carrinho
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  onAddToCart(artwork);
+                  onClose();
+                }}
+                className="btn btn-framer rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2"
+              >
+                <ShoppingBag size={16} />
+                Adicionar ao Carrinho
+              </button>
             )}
           </div>
         </div>

@@ -1,11 +1,13 @@
-import { Layers, MessageCircle, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
-import type { Artwork } from '../../types/artwork';
+import type { MouseEvent } from 'react';
+import { Layers, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
+import type { Artwork, RatingValue } from '../../types/artwork';
+import ArtworkRating from './ArtworkRating';
 
 interface ArtworkCardProps {
   artwork: Artwork;
   isOwner?: boolean;
-  onOpenProcess: (artwork: Artwork) => void;
-  onOpenChat: (artwork: Artwork) => void;
+  onOpenArtwork: (artwork: Artwork) => void;
+  onRate: (artwork: Artwork, value: RatingValue) => void;
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest?: (artwork: Artwork) => void;
   onOpenArtist?: (artistId: string) => void;
@@ -14,8 +16,8 @@ interface ArtworkCardProps {
 function ArtworkCard({
   artwork,
   isOwner = false,
-  onOpenProcess,
-  onOpenChat,
+  onOpenArtwork,
+  onRate,
   onAddToCart,
   onDeleteRequest,
   onOpenArtist,
@@ -25,8 +27,17 @@ function ArtworkCard({
   const hasHumanAuthorshipSeal =
     artwork.hasHumanAuthorshipSeal ?? artwork.moderationStatus === 'approved';
 
+  const runWithoutOpening =
+    (action: () => void) => (event: MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      action();
+    };
+
   return (
-    <article className="framer-card h-100 d-flex flex-column">
+    <article
+      className="framer-card framer-card-clickable h-100 d-flex flex-column"
+      onClick={() => onOpenArtwork(artwork)}
+    >
       <div className="ratio ratio-4x3 position-relative overflow-hidden bg-framer-surface">
         <img
           src={artwork.imageUrl}
@@ -35,15 +46,13 @@ function ArtworkCard({
         />
 
         {artwork.hasDocumentedProcess && (
-          <button
-            type="button"
-            onClick={() => onOpenProcess(artwork)}
-            className="framer-card-badge-top btn btn-sm bg-white bg-opacity-95 border border-framer-subtle rounded-pill px-2.5 py-1 shadow-sm d-inline-flex align-items-center gap-1 fw-semibold text-dark"
+          <span
+            className="framer-card-badge-top bg-white bg-opacity-95 border border-framer-subtle rounded-pill px-2.5 py-1 shadow-sm d-inline-flex align-items-center gap-1 fw-semibold text-dark"
             style={{ fontSize: '0.75rem' }}
           >
             <Layers size={13} className="text-framer" />
             <span>{artwork.creativeProcess.length} etapas registradas</span>
-          </button>
+          </span>
         )}
 
         <span
@@ -58,7 +67,7 @@ function ArtworkCard({
         {canOpenArtist ? (
           <button
             type="button"
-            onClick={() => onOpenArtist?.(artwork.artistId!)}
+            onClick={runWithoutOpening(() => onOpenArtist?.(artwork.artistId!))}
             className="framer-artist-link d-flex align-items-center gap-2 mb-2 small text-secondary fw-medium mw-100"
             title={`Ver perfil de ${artwork.artistName}`}
           >
@@ -97,10 +106,22 @@ function ArtworkCard({
           </div>
         )}
 
-        <h3 className="h5 framer-serif fw-bold mb-1">{artwork.title}</h3>
+        <h3 className="h5 framer-serif fw-bold mb-1">
+          <button
+            type="button"
+            className="framer-card-title-btn"
+            title={`Ver obra "${artwork.title}"`}
+          >
+            {artwork.title}
+          </button>
+        </h3>
         <p className="small text-secondary mb-3 flex-grow-1">
           {artwork.technique} &bull; {artwork.dimensions}
         </p>
+
+        <div className="mb-3">
+          <ArtworkRating artwork={artwork} isOwner={isOwner} onRate={onRate} />
+        </div>
 
         <div className="pt-3 border-top border-framer-subtle d-flex align-items-center justify-content-between gap-2">
           <div>
@@ -113,19 +134,10 @@ function ArtworkCard({
           </div>
 
           <div className="d-flex align-items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onOpenProcess(artwork)}
-              className="btn btn-sm btn-framer-outline rounded-pill px-2.5 fw-semibold"
-              title="Ver processo criativo"
-            >
-              Processo
-            </button>
-
             {isOwner ? (
               <button
                 type="button"
-                onClick={() => onDeleteRequest?.(artwork)}
+                onClick={runWithoutOpening(() => onDeleteRequest?.(artwork))}
                 className="btn btn-sm btn-outline-danger rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
                 title="Excluir obra"
                 aria-label={`Excluir obra ${artwork.title}`}
@@ -133,27 +145,15 @@ function ArtworkCard({
                 <Trash2 size={15} />
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenChat(artwork)}
-                  className="btn btn-sm btn-framer-outline rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
-                  title="Enviar mensagem ao artista"
-                  aria-label={`Enviar mensagem para ${artwork.artistName}`}
-                >
-                  <MessageCircle size={15} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onAddToCart(artwork)}
-                  className="btn btn-sm btn-framer rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
-                  title="Adicionar ao carrinho"
-                  aria-label={`Adicionar ${artwork.title} ao carrinho`}
-                >
-                  <ShoppingBag size={15} />
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={runWithoutOpening(() => onAddToCart(artwork))}
+                className="btn btn-sm btn-framer rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
+                title="Adicionar ao carrinho"
+                aria-label={`Adicionar ${artwork.title} ao carrinho`}
+              >
+                <ShoppingBag size={15} />
+              </button>
             )}
           </div>
         </div>

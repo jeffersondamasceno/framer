@@ -216,3 +216,80 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.framer-card-clickable {
+  cursor: pointer;
+}
+
+.framer-card-clickable:focus-within {
+  border-color: rgba(140, 82, 255, 0.45);
+}
+
+.framer-card-title-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.framer-card-title-btn:focus-visible {
+  outline: 2px solid var(--framer-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.framer-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.framer-rating-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--framer-border);
+  background-color: #ffffff;
+  color: var(--framer-muted);
+  border-radius: 999px;
+  font-weight: 600;
+  line-height: 1;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.framer-rating-sm .framer-rating-btn {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.75rem;
+}
+
+.framer-rating-md .framer-rating-btn {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+.framer-rating-btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.framer-rating-like:not(:disabled):hover,
+.framer-rating-like.is-active {
+  color: var(--framer-primary);
+  border-color: rgba(140, 82, 255, 0.45);
+  background-color: var(--framer-primary-soft);
+}
+
+.framer-rating-dislike:not(:disabled):hover,
+.framer-rating-dislike.is-active {
+  color: var(--framer-ink);
+  border-color: #c9c2b6;
+  background-color: var(--framer-surface);
+}
+
+.framer-rating-btn:focus-visible {
+  outline: 2px solid var(--framer-primary);
+  outline-offset: 2px;
+}

@@ -9,6 +9,14 @@ export interface CreativeProcessStep {
   mediaUrl: string;
 }
 
+export type RatingValue = 'like' | 'dislike';
+
+export interface ArtworkRatingSummary {
+  likesCount: number;
+  dislikesCount: number;
+  myRating: RatingValue | null;
+}
+
 export interface Artwork {
   id: string;
   title: string;
@@ -30,6 +38,9 @@ export interface Artwork {
   moderationReasons?: string[];
   reviewedAt?: string | null;
   hasHumanAuthorshipSeal?: boolean;
+  likesCount?: number;
+  dislikesCount?: number;
+  myRating?: RatingValue | null;
 }
 
 export interface CartItem {

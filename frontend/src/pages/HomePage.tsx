@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 
 import { MOCK_ARTWORKS } from '../data/mockArtwork';
-import type { Artwork, CartItem } from '../types/artwork';
+import type {
+  Artwork,
+  ArtworkRatingSummary,
+  CartItem,
+  RatingValue,
+} from '../types/artwork';
 import type { ReportSubject } from '../types/report';
 import type { UserProfile } from '../types/profile';
 import type {
@@ -18,7 +22,6 @@ import CreativeProcessModal from '../components/home/CreativeProcessModal';
 import NewArtworkModal from '../components/home/NewArtworkModal';
 import DeleteArtworkModal from '../components/home/DeleteArtworkModal';
 import CartDrawer from '../components/home/CartDrawer';
-import ArtistChatModal from '../components/home/ArtistChatModal';
 import ReportModal from '../components/report/ReportModal';
 import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
@@ -31,7 +34,12 @@ import {
   type AuthResponse,
   type AuthUser,
 } from '../services/api';
-import { deleteArtwork, listArtworks } from '../services/artwork.service';
+import {
+  deleteArtwork,
+  listArtworks,
+  rateArtwork,
+  removeArtworkRating,
+} from '../services/artwork.service';
 import {
   listModeratorNotifications,
   markAllNotificationsAsRead,
@@ -79,6 +87,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [onlyVerifiedSeal, setOnlyVerifiedSeal] = useState<boolean>(false);
 
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
+  const [ratingOverrides, setRatingOverrides] = useState<
+    Record<string, ArtworkRatingSummary>
+  >({});
+  const pendingRatingsRef = useRef<Set<string>>(new Set());
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -89,16 +101,6 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     ModeratorNotification[]
   >([]);
 
-  const [chatTarget, setChatTarget] = useState<Artwork | null>(null);
-  const [chatMessage, setChatMessage] = useState('');
-  const [chatHistory, setChatHistory] = useState<
-    { sender: 'user' | 'artist'; text: string }[]
-  >([
-    {
-      sender: 'artist',
-      text: 'Olá! Fico feliz pelo interesse na minha obra. Posso enviar mais detalhes sobre o processo ou envio!',
-    },
-  ]);
 
   const [profileUserId, setProfileUserId] = useState<string | null>(
     readProfileIdFromHash
@@ -156,12 +158,13 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     return () => window.removeEventListener('hashchange', syncProfileWithHash);
   }, []);
 
-  useEffect(() => {
+  const loadArtworks = useCallback(() => {
     setIsLoadingArtworks(true);
     listArtworks()
       .then((fetchedArtworks) => {
         if (fetchedArtworks.length > 0) {
           setArtworks(fetchedArtworks);
+          setRatingOverrides({});
         }
       })
       .catch(() => {
@@ -171,6 +174,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         setIsLoadingArtworks(false);
       });
   }, []);
+
+  useEffect(() => {
+    loadArtworks();
+  }, [loadArtworks]);
 
   useEffect(() => {
     if (!isAuthenticated || userRole !== 'moderador') {
@@ -237,6 +244,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setCart(loadUserCart(data.user.id));
     setIsCartOpen(false);
     setShowAuthModal(false);
+    setRatingOverrides({});
+    loadArtworks();
     showToast(`Bem-vindo(a), ${data.user.name}!`);
   };
 
@@ -250,6 +259,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setIsCheckoutOpen(false);
     setIsModeratorOpen(false);
     setModeratorNotifications([]);
+    setRatingOverrides({});
+    loadArtworks();
     showToast('Você saiu da sua conta.');
   };
 
@@ -382,19 +393,64 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     updateCart((prev) => removeItemFromCart(prev, artworkId));
   };
 
-  const handleOpenChat = (artwork: Artwork) => {
+
+  const applyRating = useCallback(
+    (artwork: Artwork): Artwork => {
+      const override = ratingOverrides[artwork.id];
+      return override ? { ...artwork, ...override } : artwork;
+    },
+    [ratingOverrides]
+  );
+
+  const handleRateArtwork = async (artwork: Artwork, value: RatingValue) => {
     if (!isAuthenticated) {
-      showToast('Entre na sua conta para conversar diretamente com o artista.');
+      showToast('Entre na sua conta para avaliar obras.');
+      handleOpenAuth();
       return;
     }
-    setChatTarget(artwork);
-  };
+    if (MOCK_ARTWORKS.some((mock) => mock.id === artwork.id)) {
+      showToast('Obras de demonstração não podem ser avaliadas.');
+      return;
+    }
+    if (currentUser && artwork.artistId === currentUser.id) {
+      showToast('Você não pode avaliar sua própria obra.');
+      return;
+    }
+    if (pendingRatingsRef.current.has(artwork.id)) return;
 
-  const handleSendMessage = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!chatMessage.trim()) return;
-    setChatHistory((prev) => [...prev, { sender: 'user', text: chatMessage }]);
-    setChatMessage('');
+    const current = applyRating(artwork);
+    const previous: ArtworkRatingSummary = {
+      likesCount: current.likesCount ?? 0,
+      dislikesCount: current.dislikesCount ?? 0,
+      myRating: current.myRating ?? null,
+    };
+    const nextRating = previous.myRating === value ? null : value;
+    const countDelta = (rating: RatingValue) =>
+      (nextRating === rating ? 1 : 0) - (previous.myRating === rating ? 1 : 0);
+    const optimistic: ArtworkRatingSummary = {
+      likesCount: previous.likesCount + countDelta('like'),
+      dislikesCount: previous.dislikesCount + countDelta('dislike'),
+      myRating: nextRating,
+    };
+
+    const setOverride = (summary: ArtworkRatingSummary) =>
+      setRatingOverrides((prev) => ({ ...prev, [artwork.id]: summary }));
+
+    setOverride(optimistic);
+    pendingRatingsRef.current.add(artwork.id);
+    try {
+      const summary = nextRating
+        ? await rateArtwork(artwork.id, nextRating)
+        : await removeArtworkRating(artwork.id);
+      setOverride(summary);
+    } catch (err) {
+      setOverride(previous);
+      showToast(
+        err instanceof Error ? err.message : 'Não foi possível registrar sua avaliação.'
+      );
+    } finally {
+      pendingRatingsRef.current.delete(artwork.id);
+    }
   };
 
   const openReport = (subject: ReportSubject) => {
@@ -593,8 +649,9 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           onBack={handleCloseProfile}
           onRequireAuth={handleOpenAuth}
           onShowToast={showToast}
-          onOpenProcess={setSelectedArtwork}
-          onOpenChat={handleOpenChat}
+          onOpenArtwork={setSelectedArtwork}
+          onRateArtwork={handleRateArtwork}
+          applyRating={applyRating}
           onAddToCart={handleAddToCart}
           onDeleteRequest={setArtworkToDelete}
           onProfileUpdated={({ name }) =>
@@ -668,10 +725,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
                 {filteredArtworks.map((artwork) => (
                   <div key={artwork.id} className="col-12 col-sm-6 col-lg-3">
                     <ArtworkCard
-                      artwork={artwork}
+                      artwork={applyRating(artwork)}
                       isOwner={isArtworkOwner(artwork)}
-                      onOpenProcess={setSelectedArtwork}
-                      onOpenChat={handleOpenChat}
+                      onOpenArtwork={setSelectedArtwork}
+                      onRate={handleRateArtwork}
                       onAddToCart={handleAddToCart}
                       onDeleteRequest={setArtworkToDelete}
                       onOpenArtist={handleOpenProfile}
@@ -691,10 +748,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       />
 
       <CreativeProcessModal
-        artwork={selectedArtwork}
+        artwork={selectedArtwork ? applyRating(selectedArtwork) : null}
         isOwner={selectedArtwork ? isArtworkOwner(selectedArtwork) : false}
         onClose={() => setSelectedArtwork(null)}
-        onOpenChat={handleOpenChat}
+        onRate={handleRateArtwork}
         onAddToCart={handleAddToCart}
         onDeleteRequest={setArtworkToDelete}
         onOpenArtist={handleOpenProfile}
@@ -727,14 +784,6 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         }}
       />
 
-      <ArtistChatModal
-        artwork={chatTarget}
-        messages={chatHistory}
-        draftMessage={chatMessage}
-        onDraftChange={setChatMessage}
-        onSendMessage={handleSendMessage}
-        onClose={() => setChatTarget(null)}
-      />
 
       <HomeFooter />
     </div>

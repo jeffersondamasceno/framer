@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Request, Response } from 'express';
+import type { RatingValue } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
 import { UPLOADS_DIR } from '../middlewares/upload.middleware';
@@ -9,6 +10,7 @@ import {
   listArtworksQuerySchema,
   updateArtworkSchema,
   creativeStepSchema,
+  rateArtworkSchema,
 } from '../schemas/artwork.schema';
 import { ZodError } from 'zod';
 
@@ -65,7 +67,75 @@ function parseCreativeProcessBody(
   });
 }
 
-export function formatArtworkResponse(artwork: any) {
+export interface ArtworkRatingSummary {
+  likesCount: number;
+  dislikesCount: number;
+  myRating: RatingValue | null;
+}
+
+const EMPTY_RATING: ArtworkRatingSummary = {
+  likesCount: 0,
+  dislikesCount: 0,
+  myRating: null,
+};
+
+export async function getRatingSummaries(
+  artworkIds: string[],
+  viewerId?: string
+): Promise<Map<string, ArtworkRatingSummary>> {
+  const summaries = new Map<string, ArtworkRatingSummary>();
+  if (artworkIds.length === 0) return summaries;
+
+  const [counts, viewerRatings] = await Promise.all([
+    prisma.artworkRating.groupBy({
+      by: ['artworkId', 'value'],
+      where: { artworkId: { in: artworkIds } },
+      _count: { _all: true },
+    }),
+    viewerId
+      ? prisma.artworkRating.findMany({
+          where: { userId: viewerId, artworkId: { in: artworkIds } },
+          select: { artworkId: true, value: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const summaryFor = (artworkId: string) => {
+    let summary = summaries.get(artworkId);
+    if (!summary) {
+      summary = { ...EMPTY_RATING };
+      summaries.set(artworkId, summary);
+    }
+    return summary;
+  };
+
+  for (const row of counts) {
+    const summary = summaryFor(row.artworkId);
+    if (row.value === 'like') summary.likesCount = row._count._all;
+    else summary.dislikesCount = row._count._all;
+  }
+
+  for (const rating of viewerRatings) {
+    summaryFor(rating.artworkId).myRating = rating.value;
+  }
+
+  return summaries;
+}
+
+export async function formatArtworksWithRatings(artworks: any[], viewerId?: string) {
+  const summaries = await getRatingSummaries(
+    artworks.map((artwork) => artwork.id),
+    viewerId
+  );
+  return artworks.map((artwork) =>
+    formatArtworkResponse(artwork, summaries.get(artwork.id))
+  );
+}
+
+export function formatArtworkResponse(
+  artwork: any,
+  rating: ArtworkRatingSummary = EMPTY_RATING
+) {
   return {
     id: artwork.id,
     title: artwork.title,
@@ -87,6 +157,9 @@ export function formatArtworkResponse(artwork: any) {
     moderationReasons: artwork.moderationReasons ?? [],
     reviewedAt: artwork.reviewedAt ?? null,
     hasHumanAuthorshipSeal: artwork.moderationStatus === 'approved',
+    likesCount: rating.likesCount,
+    dislikesCount: rating.dislikesCount,
+    myRating: rating.myRating,
     createdAt: artwork.createdAt,
   };
 }
@@ -142,7 +215,7 @@ export class ArtworkController {
       });
 
       return res.json({
-        artworks: artworks.map(formatArtworkResponse),
+        artworks: await formatArtworksWithRatings(artworks, req.user?.userId),
       });
     } catch (error) {
       if (error instanceof ZodError) {
@@ -177,7 +250,7 @@ export class ArtworkController {
       });
 
       return res.json({
-        artworks: artworks.map(formatArtworkResponse),
+        artworks: await formatArtworksWithRatings(artworks, req.user?.userId),
       });
     } catch (error) {
       return res.status(500).json({ message: 'Erro ao buscar suas obras.' });
@@ -209,7 +282,8 @@ export class ArtworkController {
         return res.status(404).json({ message: 'Obra não encontrada.' });
       }
 
-      return res.json({ artwork: formatArtworkResponse(artwork) });
+      const [formatted] = await formatArtworksWithRatings([artwork], req.user?.userId);
+      return res.json({ artwork: formatted });
     } catch (error) {
       return res.status(500).json({ message: 'Erro ao buscar detalhes da obra.' });
     }
@@ -422,9 +496,10 @@ export class ArtworkController {
         return updated;
       });
 
+      const [formatted] = await formatArtworksWithRatings([updatedArtwork], artistId);
       return res.json({
         message: 'Obra atualizada com sucesso!',
-        artwork: formatArtworkResponse(updatedArtwork),
+        artwork: formatted,
       });
     } catch (error) {
       if (error instanceof ZodError) {
@@ -518,6 +593,55 @@ export class ArtworkController {
           .json({ message: 'Dados da etapa inválidos.', errors: error.errors });
       }
       return res.status(500).json({ message: 'Erro ao adicionar etapa.' });
+    }
+  }
+
+  async rate(req: Request, res: Response) {
+    try {
+      const id = String(req.params.id);
+      const userId = req.user!.userId;
+      const { value } = rateArtworkSchema.parse(req.body);
+
+      const artwork = await prisma.artwork.findUnique({
+        where: { id },
+        select: { artistId: true, isAvailable: true },
+      });
+
+      if (!artwork || (!artwork.isAvailable && artwork.artistId !== userId)) {
+        return res.status(404).json({ message: 'Obra não encontrada.' });
+      }
+
+      if (artwork.artistId === userId) {
+        return res.status(400).json({ message: 'Você não pode avaliar sua própria obra.' });
+      }
+
+      await prisma.artworkRating.upsert({
+        where: { userId_artworkId: { userId, artworkId: id } },
+        create: { userId, artworkId: id, value },
+        update: { value },
+      });
+
+      const summaries = await getRatingSummaries([id], userId);
+      return res.json(summaries.get(id) ?? EMPTY_RATING);
+    } catch (error) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      return res.status(500).json({ message: 'Erro ao avaliar obra.' });
+    }
+  }
+
+  async removeRating(req: Request, res: Response) {
+    try {
+      const id = String(req.params.id);
+      const userId = req.user!.userId;
+
+      await prisma.artworkRating.deleteMany({ where: { userId, artworkId: id } });
+
+      const summaries = await getRatingSummaries([id], userId);
+      return res.json(summaries.get(id) ?? EMPTY_RATING);
+    } catch (error) {
+      return res.status(500).json({ message: 'Erro ao remover avaliação.' });
     }
   }
 

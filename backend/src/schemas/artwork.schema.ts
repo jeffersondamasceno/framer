@@ -24,6 +24,12 @@ export const updateArtworkSchema = createArtworkSchema.partial().extend({
   isAvailable: z.boolean().optional(),
 });
 
+export const rateArtworkSchema = z.object({
+  value: z.enum(['like', 'dislike'], {
+    errorMap: () => ({ message: 'A avaliação deve ser "like" ou "dislike".' }),
+  }),
+});
+
 export const listArtworksQuerySchema = z.object({
   search: z.string().optional(),
   category: z.string().optional(),

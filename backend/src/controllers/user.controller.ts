@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
-import { formatArtworkResponse } from './artwork.controller';
+import { formatArtworksWithRatings } from './artwork.controller';
 
 const updateRoleSchema = z.object({
   role: z.enum(['comprador', 'artista', 'moderador'], {
@@ -212,7 +212,7 @@ export class UserController {
           orderBy: { createdAt: 'desc' },
         });
 
-        const formatted = artworks.map(formatArtworkResponse);
+        const formatted = await formatArtworksWithRatings(artworks, viewerId);
         profile.artworks = formatted;
         profile.stats = {
           artworksCount: formatted.length,

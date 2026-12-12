@@ -37,6 +37,11 @@ enum ReportStatus {
   dismissed
 }
 
+enum RatingValue {
+  like
+  dislike
+}
+
 model User {
   id               String    @id @default(uuid())
   name             String
@@ -58,6 +63,7 @@ model User {
   reportsMade       Report[]  @relation("ReportsMade")
   reportsReceived   Report[]  @relation("ReportsReceived")
   reportsResolved   Report[]  @relation("ReportsResolved")
+  artworkRatings    ArtworkRating[]
 
   @@map("users")
 }
@@ -89,6 +95,7 @@ model Artwork {
   creativeProcess     CreativeProcessStep[]
   notifications       ModeratorNotification[]
   reports             Report[]
+  ratings             ArtworkRating[]
 
   @@map("artworks")
 }
@@ -162,4 +169,19 @@ model Report {
   @@index([reportedUserId])
   @@index([artworkId])
   @@map("reports")
+}
+
+model ArtworkRating {
+  userId    String      @map("user_id")
+  artworkId String      @map("artwork_id")
+  value     RatingValue
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  artwork Artwork @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  @@id([userId, artworkId])
+  @@index([artworkId, value])
+  @@map("artwork_ratings")
 }

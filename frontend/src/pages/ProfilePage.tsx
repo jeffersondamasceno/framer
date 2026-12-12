@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 import ArtworkCard from '../components/home/ArtworkCard';
-import type { Artwork } from '../types/artwork';
+import type { Artwork, RatingValue } from '../types/artwork';
 import type { ProfileRole, UserProfile } from '../types/profile';
 import {
   followUser,
@@ -34,8 +34,9 @@ interface ProfilePageProps {
   onBack: () => void;
   onRequireAuth: () => void;
   onShowToast: (message: string) => void;
-  onOpenProcess: (artwork: Artwork) => void;
-  onOpenChat: (artwork: Artwork) => void;
+  onOpenArtwork: (artwork: Artwork) => void;
+  onRateArtwork: (artwork: Artwork, value: RatingValue) => void;
+  applyRating: (artwork: Artwork) => Artwork;
   onAddToCart: (artwork: Artwork) => void;
   onDeleteRequest: (artwork: Artwork) => void;
   onProfileUpdated?: (data: { name: string }) => void;
@@ -66,8 +67,9 @@ function ProfilePage({
   onBack,
   onRequireAuth,
   onShowToast,
-  onOpenProcess,
-  onOpenChat,
+  onOpenArtwork,
+  onRateArtwork,
+  applyRating,
   onAddToCart,
   onDeleteRequest,
   onProfileUpdated,
@@ -538,10 +540,10 @@ function ProfilePage({
                     {artworks.map((artwork) => (
                       <div key={artwork.id} className="col-12 col-sm-6 col-xl-4">
                         <ArtworkCard
-                          artwork={artwork}
+                          artwork={applyRating(artwork)}
                           isOwner={isArtworkOwner(artwork)}
-                          onOpenProcess={onOpenProcess}
-                          onOpenChat={onOpenChat}
+                          onOpenArtwork={onOpenArtwork}
+                          onRate={onRateArtwork}
                           onAddToCart={onAddToCart}
                           onDeleteRequest={onDeleteRequest}
                         />

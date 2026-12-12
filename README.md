@@ -14,7 +14,7 @@ A avaliação não pretende identificar ou afirmar que uma obra foi gerada por i
 
 Para tal, a plataforma conta com recursos de documentação do processo criativo, permitindo que artistas apresentem registros de diferentes etapas de produção por meio de imagens, vídeos e esboços, que são analisados por revisores humanos no painel de moderação.
 
-Além disso, como marketplace, o Framer oferece gerenciamento de perfis e portfólios, publicação e exclusão de obras, pesquisa e filtragem de catálogo, sistema de seguidores, denúncias de obras ou usuários, carrinho de compras e fluxo de checkout simulado.
+Além disso, como marketplace, o Framer oferece gerenciamento de perfis e portfólios, publicação e exclusão de obras, pesquisa e filtragem de catálogo, avaliação de obras (gostei / não gostei), sistema de seguidores, denúncias de obras ou usuários, carrinho de compras e fluxo de checkout simulado.
 
 ## Objetivos
 
@@ -28,7 +28,6 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 - Permitir o gerenciamento de perfis e portfólios de artistas, incluindo sistema de seguidores;
 - Desenvolver um catálogo de obras com recursos de pesquisa, filtros e upload de mídias;
 - Implementar funcionalidades de carrinho de compras e fluxo de checkout;
-- Possibilitar a comunicação entre artistas e compradores;
 - Desenvolver mecanismos para registrar e documentar o processo criativo das obras (esboços, etapas em andamento e vídeos);
 - Disponibilizar um painel de moderação para revisão de autoria com checklist, decisões motivadas e notificações, sem afirmar que uma obra foi produzida por IA;
 - Permitir denúncias de obras e usuários com triagem e resolução pela moderação.
@@ -40,6 +39,7 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
   - Alternância de perfil entre `comprador`, `artista` e `moderador` com reemissão de token.
 - **Vitrine e catálogo de obras (`HomePage`, `/api/artworks`):**
   - Listagem de obras com busca textual, filtro por categoria, faixa de preço máxima, filtro por processo criativo documentado e filtro por selo de autoria verificada (com fallback para dados mockados em `mockArtwork.ts` caso o servidor esteja offline).
+  - Avaliação de obras com "gostei" / "não gostei" (`PUT` / `DELETE /api/artworks/:id/rating`) por contas autenticadas, uma avaliação por usuário e obra; clicar novamente remove a avaliação, e o artista não avalia as próprias obras.
   - Publicação de obras, edição, adição de etapas do processo criativo (`sketch`, `wip`, `video`) e exclusão restritas ao perfil `artista`.
   - Upload local de arquivos em `backend/uploads/` via Multer (imagens `JPG`, `PNG`, `WEBP`, `GIF` e vídeos `MP4`, `WEBM`, `MOV` com limite de 15 MB por arquivo), servidos em `/uploads`.
 - **Moderação de autoria e notificações (`ModeratorPage`, `/api/moderation`):**
@@ -52,10 +52,9 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 - **Sistema de denúncias (`ReportModal`, `/api/reports`, `/api/moderation/reports`):**
   - Envio de denúncias contra obras ou usuários por contas autenticadas.
   - Fila dedicada no painel de moderação para análise e resolução (`resolved` ou `dismissed`) com nota de resolução.
-- **Carrinho, checkout e chat com o artista (Front-End):**
+- **Carrinho e checkout (Front-End):**
   - Carrinho isolado por usuário persistido no `localStorage` (`CartDrawer` e `cart.service.ts`).
   - Tela de checkout (`CheckoutPage`) com opções de Cartão de Crédito, Pix e Boleto Bancário em **modo simulado** no front-end.
-  - Modal de conversa com o artista (`ArtistChatModal`) implementado como interface de demonstração no front-end.
 
 ## Tecnologias utilizadas
 
