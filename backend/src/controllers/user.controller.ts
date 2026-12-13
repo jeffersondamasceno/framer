@@ -52,6 +52,7 @@ export class UserController {
           name: true,
           email: true,
           role: true,
+          avatarUrl: true,
           createdAt: true,
         },
       });
@@ -86,6 +87,7 @@ export class UserController {
           name: true,
           email: true,
           role: true,
+          avatarUrl: true,
         },
       });
 

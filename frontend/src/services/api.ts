@@ -5,6 +5,14 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'comprador' | 'artista' | 'moderador';
+  avatarUrl?: string | null;
+}
+
+export function resolveUserAvatar(user: Pick<AuthUser, 'name' | 'avatarUrl'>): string {
+  return (
+    user.avatarUrl ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=random`
+  );
 }
 
 export interface AuthResponse {

@@ -30,6 +30,7 @@ import ModeratorPage from './ModeratorPage';
 import ProfilePage from './ProfilePage';
 import {
   apiRequest,
+  resolveUserAvatar,
   TOKEN_KEY,
   type AuthResponse,
   type AuthUser,
@@ -614,6 +615,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
       <HomeNavbar
         isAuthenticated={isAuthenticated}
+        userName={currentUser?.name ?? null}
+        userAvatarUrl={currentUser ? resolveUserAvatar(currentUser) : null}
         userRole={userRole}
         searchQuery={searchQuery}
         cartCount={cartCount}

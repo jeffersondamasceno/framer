@@ -1,18 +1,14 @@
-import {
-  LogOut,
-  Plus,
-  Search,
-  ShieldCheck,
-  ShoppingBag,
-  User,
-} from 'lucide-react';
+import { Plus, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { ModeratorNotification } from '../../types/moderation';
 import ModeratorNotificationBell from '../moderation/ModeratorNotificationBell';
+import UserMenu from './UserMenu';
 
 export type UserRole = 'comprador' | 'artista' | 'moderador';
 
 interface HomeNavbarProps {
   isAuthenticated: boolean;
+  userName: string | null;
+  userAvatarUrl: string | null;
   userRole: UserRole;
   searchQuery: string;
   cartCount: number;
@@ -30,6 +26,8 @@ interface HomeNavbarProps {
 
 function HomeNavbar({
   isAuthenticated,
+  userName,
+  userAvatarUrl,
   userRole,
   searchQuery,
   cartCount,
@@ -179,27 +177,14 @@ function HomeNavbar({
                   )}
                 </button>
 
-                <div className="d-flex align-items-center gap-1 ps-2 border-start border-framer-subtle">
-                  <button
-                    type="button"
-                    onClick={onOpenMyProfile}
-                    className="btn btn-framer-outline rounded-circle p-0 d-inline-flex align-items-center justify-content-center"
-                    style={{ width: '34px', height: '34px' }}
-                    title="Meu perfil"
-                    aria-label="Abrir meu perfil"
-                  >
-                    <User size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    className="btn btn-sm btn-link text-secondary p-1"
-                    title="Sair da conta"
-                    aria-label="Sair da conta"
-                  >
-                    <LogOut size={16} />
-                  </button>
-                </div>
+                {userName && userAvatarUrl && (
+                  <UserMenu
+                    userName={userName}
+                    avatarUrl={userAvatarUrl}
+                    onOpenProfile={onOpenMyProfile}
+                    onLogout={onLogout}
+                  />
+                )}
               </>
             )}
           </div>
