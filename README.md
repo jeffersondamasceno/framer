@@ -24,7 +24,7 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 
 ### Objetivos específicos
 
-- Implementar mecanismos de autenticação, recuperação de senha e gerenciamento de perfis de usuário (`comprador`, `artista` e `moderador`);
+- Implementar mecanismos de autenticação, recuperação de senha e gerenciamento de perfis de usuário (`comprador`, `artista`, `moderador` e `administrador`);
 - Permitir o gerenciamento de perfis e portfólios de artistas, incluindo sistema de seguidores;
 - Desenvolver um catálogo de obras com recursos de pesquisa, filtros e upload de mídias;
 - Implementar funcionalidades de carrinho de compras e fluxo de checkout;
@@ -36,7 +36,12 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 
 - **Autenticação e papéis de usuário (`/api/auth`, `/api/users`):**
   - Cadastro, login e recuperação/redefinição de senha (`forgot-password` / `reset-password`) com hash de senha (`bcryptjs`) e autenticação via JWT (`7d`).
-  - Alternância de perfil entre `comprador`, `artista` e `moderador` com reemissão de token.
+  - Alternância de perfil entre `comprador` e `artista` com reemissão de token. Contas da equipe (`moderador` e `administrador`) não trocam de perfil.
+  - O cadastro público recusa e-mails do domínio da empresa (`@framer.com`), reservados para a equipe.
+- **Administração de moderadores (`AdminPage`, `/api/admin`):**
+  - O administrador do sistema cria contas de moderador, sempre com o e-mail da empresa (`usuario@framer.com`; domínio configurável em `COMPANY_EMAIL_DOMAIN`).
+  - Listagem dos moderadores e desativação/reativação de contas; um moderador desativado não consegue entrar e perde o acesso ao painel de moderação mesmo com um token ainda válido.
+  - O primeiro administrador é criado pelo seed (`npm run db:seed`) a partir das variáveis `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
 - **Vitrine e catálogo de obras (`HomePage`, `/api/artworks`):**
   - Listagem de obras com busca textual, filtro por categoria, faixa de preço máxima, filtro por processo criativo documentado e filtro por selo de autoria verificada (com fallback para dados mockados em `mockArtwork.ts` caso o servidor esteja offline).
   - Avaliação de obras com "gostei" / "não gostei" (`PUT` / `DELETE /api/artworks/:id/rating`) por contas autenticadas, uma avaliação por usuário e obra; clicar novamente remove a avaliação, e o artista não avalia as próprias obras.
@@ -88,7 +93,7 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 O sistema está organizado em uma arquitetura cliente-servidor dividida em três camadas principais:
 
 - **Front-End (`frontend/`):** SPA em React + TypeScript + Vite responsável pela interface da vitrine, autenticação, perfis, moderação, denúncias, carrinho e checkout simulado.
-- **Back-End (`backend/`):** API REST em Node.js/Express (`src/server.ts`) com autenticação JWT, controle de acesso por papel (`comprador`, `artista`, `moderador`), validação com Zod, upload de arquivos estáticos (`/uploads`) e acesso ao banco via Prisma.
+- **Back-End (`backend/`):** API REST em Node.js/Express (`src/server.ts`) com autenticação JWT, controle de acesso por papel (`comprador`, `artista`, `moderador`, `administrador`), validação com Zod, upload de arquivos estáticos (`/uploads`) e acesso ao banco via Prisma.
 - **Banco de Dados:** PostgreSQL gerenciado com Prisma Migrate (`backend/prisma/migrations/`), contendo os modelos `User`, `Artwork`, `CreativeProcessStep`, `ModeratorNotification`, `Follow` e `Report`.
 
 ## Estrutura do projeto
@@ -101,6 +106,7 @@ framer/
 │   │   └── schema.prisma
 │   ├── src/
 │   │   ├── controllers/
+│   │   │   ├── admin.controller.ts
 │   │   │   ├── artwork.controller.ts
 │   │   │   ├── auth.controller.ts
 │   │   │   ├── moderation.controller.ts
@@ -109,12 +115,14 @@ framer/
 │   │   ├── lib/
 │   │   │   ├── date-format.ts
 │   │   │   ├── prisma.ts
+│   │   │   ├── staff-accounts.ts
 │   │   │   └── user-display.ts
 │   │   ├── middlewares/
 │   │   │   ├── auth.middleware.ts
 │   │   │   ├── role.middleware.ts
 │   │   │   └── upload.middleware.ts
 │   │   ├── routes/
+│   │   │   ├── admin.routes.ts
 │   │   │   ├── artwork.routes.ts
 │   │   │   ├── auth.routes.ts
 │   │   │   ├── moderation.routes.ts
@@ -162,6 +170,7 @@ framer/
 │   │   ├── hooks/
 │   │   │   └── useDocumentTitle.ts
 │   │   ├── pages/
+│   │   │   ├── AdminPage.tsx
 │   │   │   ├── AuthPage.tsx
 │   │   │   ├── CheckoutPage.tsx
 │   │   │   ├── HomePage.tsx
@@ -212,6 +221,7 @@ Com o back-end em execução (por padrão em `http://localhost:3333`):
 - `/api/artworks` — `GET /`, `GET /:id`, `GET /artist/me`, `POST /`, `PATCH /:id`, `POST /:id/steps`, `DELETE /:id`
 - `/api/moderation` — `GET /submissions`, `PATCH /submissions/:id/review`, `PATCH /submissions/:id/notifications/read`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`, `GET /reports`, `PATCH /reports/:id/resolve`
 - `/api/reports` — `POST /`
+- `/api/admin` (somente administrador) — `GET /moderators`, `POST /moderators`, `PATCH /moderators/:id`
 
 ## Como executar localmente
 
@@ -240,6 +250,14 @@ PORT=3333
 DATABASE_URL="postgresql://usuario:senha@localhost:5432/framer_db?schema=public"
 JWT_SECRET="sua_chave_secreta_jwt"
 FRONTEND_URL="http://localhost:5173"
+
+# Domínio do e-mail da empresa (contas de moderador)
+COMPANY_EMAIL_DOMAIN="framer.com"
+
+# Administrador criado por `npm run db:seed` (o e-mail deve ser do domínio da empresa)
+ADMIN_NAME="Administrador Framer"
+ADMIN_EMAIL="admin@framer.com"
+ADMIN_PASSWORD="defina_uma_senha_forte"
 ```
 
 No `frontend/`, caso a API esteja em outra URL, é possível definir `VITE_API_URL` (por padrão utiliza `http://localhost:3333/api`).
@@ -251,12 +269,14 @@ cd backend
 npm install
 npx prisma generate
 npx prisma migrate deploy
+npm run db:seed
 npm run server:dev
 ```
 
 Outros scripts disponíveis em `backend/package.json`:
 - `npm run server:build` — gera o Prisma Client e compila TypeScript (`tsc`)
 - `npm run server:start` — aplica migrações e executa `dist/server.js`
+- `npm run db:seed` — cria (ou atualiza) a conta do administrador a partir do `.env`
 - `npm run lint` — executa o `oxlint`
 - `npm run test` / `npm run test:e2e` — executa os testes com Jest
 

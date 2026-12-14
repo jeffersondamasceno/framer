@@ -4,7 +4,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'comprador' | 'artista' | 'moderador';
+  role: 'comprador' | 'artista' | 'moderador' | 'administrador';
   avatarUrl?: string | null;
 }
 

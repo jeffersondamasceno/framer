@@ -3,12 +3,13 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
+import { canSwitchOwnRole, SELF_ASSIGNABLE_ROLES } from '../lib/staff-accounts';
 import { formatArtworksWithRatings } from './artwork.controller';
 
 const updateRoleSchema = z.object({
-  role: z.enum(['comprador', 'artista', 'moderador'], {
+  role: z.enum(SELF_ASSIGNABLE_ROLES, {
     errorMap: () => ({
-      message: 'Perfil deve ser "comprador", "artista" ou "moderador".',
+      message: 'Perfil deve ser "comprador" ou "artista".',
     }),
   }),
 });
@@ -79,6 +80,23 @@ export class UserController {
     const { role } = parsed.data;
 
     try {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: req.user!.userId },
+        select: { role: true },
+      });
+
+      if (!currentUser) {
+        res.status(404).json({ message: 'Usuário não encontrado.' });
+        return;
+      }
+
+      if (!canSwitchOwnRole(currentUser.role, role)) {
+        res.status(403).json({
+          message: 'Contas da equipe do Framer não podem alterar o próprio perfil.',
+        });
+        return;
+      }
+
       const updatedUser = await prisma.user.update({
         where: { id: req.user!.userId },
         data: { role },

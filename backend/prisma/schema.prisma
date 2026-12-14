@@ -11,6 +11,7 @@ enum UserRole {
   comprador
   artista
   moderador
+  administrador
 }
 
 enum ProcessStepType {
@@ -51,6 +52,7 @@ model User {
   avatarUrl        String?   @map("avatar_url")
   handle           String?   @unique
   bio              String?
+  isActive         Boolean   @default(true) @map("is_active")
   resetToken       String?   @map("reset_token")
   resetTokenExpiry DateTime? @map("reset_token_expiry")
   createdAt        DateTime  @default(now()) @map("created_at")

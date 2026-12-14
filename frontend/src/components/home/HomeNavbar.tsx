@@ -1,9 +1,15 @@
-import { Plus, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { KeyRound, Plus, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { ModeratorNotification } from '../../types/moderation';
 import ModeratorNotificationBell from '../moderation/ModeratorNotificationBell';
 import UserMenu from './UserMenu';
 
-export type UserRole = 'comprador' | 'artista' | 'moderador';
+export type UserRole = 'comprador' | 'artista' | 'moderador' | 'administrador';
+
+export type SelfAssignableRole = 'comprador' | 'artista';
+
+function canSwitchRole(role: UserRole): role is SelfAssignableRole {
+  return role === 'comprador' || role === 'artista';
+}
 
 interface HomeNavbarProps {
   isAuthenticated: boolean;
@@ -16,10 +22,11 @@ interface HomeNavbarProps {
   onSearchChange: (value: string) => void;
   onLogin: () => void;
   onLogout: () => void;
-  onRoleChange: (role: UserRole) => void;
+  onRoleChange: (role: SelfAssignableRole) => void;
   onNewArtworkClick: () => void;
   onOpenCart: () => void;
   onOpenModerator: (submissionId?: string, notificationId?: string) => void;
+  onOpenAdmin: () => void;
   onMarkAllNotificationsRead: () => void;
   onOpenMyProfile: () => void;
 }
@@ -39,6 +46,7 @@ function HomeNavbar({
   onNewArtworkClick,
   onOpenCart,
   onOpenModerator,
+  onOpenAdmin,
   onMarkAllNotificationsRead,
   onOpenMyProfile,
 }: HomeNavbarProps) {
@@ -92,6 +100,7 @@ function HomeNavbar({
               </>
             ) : (
               <>
+                {canSwitchRole(userRole) && (
                 <div
                   className="btn-group btn-group-sm d-none d-sm-inline-flex bg-framer-surface p-1 rounded-pill border border-framer-subtle"
                   role="group"
@@ -119,18 +128,19 @@ function HomeNavbar({
                   >
                     Artista
                   </button>
+                </div>
+                )}
+
+                {userRole === 'administrador' && (
                   <button
                     type="button"
-                    onClick={() => onRoleChange('moderador')}
-                    className={`btn btn-sm rounded-pill px-3 fw-semibold border-0 ${
-                      userRole === 'moderador'
-                        ? 'btn-framer shadow-sm'
-                        : 'text-secondary'
-                    }`}
+                    onClick={onOpenAdmin}
+                    className="btn btn-sm btn-framer rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
                   >
-                    Moderador
+                    <KeyRound size={16} />
+                    <span className="d-none d-lg-inline">Administração</span>
                   </button>
-                </div>
+                )}
 
                 {userRole === 'artista' && (
                   <button
@@ -204,7 +214,7 @@ function HomeNavbar({
             />
           </div>
 
-          {isAuthenticated && (
+          {isAuthenticated && canSwitchRole(userRole) && (
             <div className="d-flex justify-content-center mt-2">
               <div
                 className="btn-group btn-group-sm bg-framer-surface p-1 rounded-pill border border-framer-subtle"
@@ -232,17 +242,6 @@ function HomeNavbar({
                   }`}
                 >
                   Artista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRoleChange('moderador')}
-                  className={`btn btn-sm rounded-pill px-2.5 fw-semibold border-0 ${
-                    userRole === 'moderador'
-                      ? 'btn-framer shadow-sm'
-                      : 'text-secondary'
-                  }`}
-                >
-                  Moderador
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import type { Artwork } from './artwork';
 
-export type ProfileRole = 'comprador' | 'artista' | 'moderador';
+export type ProfileRole = 'comprador' | 'artista' | 'moderador' | 'administrador';
 
 export interface ArtistProfileStats {
   artworksCount: number;

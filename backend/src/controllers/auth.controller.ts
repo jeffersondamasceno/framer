@@ -4,8 +4,9 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { getCompanyEmailDomain, isCompanyEmail } from '../lib/staff-accounts';
 
-type Role = 'comprador' | 'artista' | 'moderador';
+type Role = 'comprador' | 'artista' | 'moderador' | 'administrador';
 
 const signUpSchema = z.object({
   name: z.string().min(2, 'O nome deve ter pelo menos 2 caracteres.'),
@@ -41,6 +42,13 @@ export class AuthController {
     }
 
     const { name, email, password } = parsed.data;
+
+    if (isCompanyEmail(email)) {
+      res.status(400).json({
+        message: `E-mails @${getCompanyEmailDomain()} são reservados para a equipe do Framer.`,
+      });
+      return;
+    }
 
     try {
       const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -99,6 +107,13 @@ export class AuthController {
       const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
       if (!isPasswordValid) {
         res.status(401).json({ message: 'E-mail ou senha incorretos.' });
+        return;
+      }
+
+      if (!user.isActive) {
+        res.status(403).json({
+          message: 'Esta conta foi desativada. Fale com o administrador do sistema.',
+        });
         return;
       }
 

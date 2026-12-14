@@ -29,6 +29,7 @@ const ROLE_LABELS = {
   comprador: 'Comprador',
   artista: 'Artista',
   moderador: 'Moderador',
+  administrador: 'Administrador',
 } as const;
 
 function ReportInspector({

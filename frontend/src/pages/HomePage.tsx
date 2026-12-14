@@ -14,7 +14,10 @@ import type {
   ModerationSubmission,
   ModeratorNotification,
 } from '../types/moderation';
-import HomeNavbar, { type UserRole } from '../components/home/HomeNavbar';
+import HomeNavbar, {
+  type SelfAssignableRole,
+  type UserRole,
+} from '../components/home/HomeNavbar';
 import HeroBanner from '../components/home/HeroBanner';
 import CatalogFilters from '../components/home/CatalogFilters';
 import ArtworkCard from '../components/home/ArtworkCard';
@@ -27,6 +30,7 @@ import HomeFooter from '../components/home/HomeFooter';
 import AuthPage from './AuthPage';
 import CheckoutPage from './CheckoutPage';
 import ModeratorPage from './ModeratorPage';
+import AdminPage from './AdminPage';
 import ProfilePage from './ProfilePage';
 import {
   apiRequest,
@@ -97,6 +101,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const [isModeratorOpen, setIsModeratorOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [moderatorFocusId, setModeratorFocusId] = useState<string | null>(null);
   const [moderatorNotifications, setModeratorNotifications] = useState<
     ModeratorNotification[]
@@ -113,7 +118,11 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const isShowingCatalog =
-    !showAuthModal && !isModeratorOpen && !isCheckoutOpen && !profileUserId;
+    !showAuthModal &&
+    !isModeratorOpen &&
+    !isAdminOpen &&
+    !isCheckoutOpen &&
+    !profileUserId;
   useDocumentTitle(isShowingCatalog ? 'Vitrine de obras' : null);
 
   const showToast = useCallback((msg: string) => {
@@ -203,6 +212,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   const handleOpenProfile = (userId: string) => {
     setIsCheckoutOpen(false);
     setIsModeratorOpen(false);
+    setIsAdminOpen(false);
     setIsCartOpen(false);
     if (readProfileIdFromHash() !== userId) {
       window.location.hash = `/perfil/${userId}`;
@@ -259,13 +269,14 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setIsCartOpen(false);
     setIsCheckoutOpen(false);
     setIsModeratorOpen(false);
+    setIsAdminOpen(false);
     setModeratorNotifications([]);
     setRatingOverrides({});
     loadArtworks();
     showToast('Você saiu da sua conta.');
   };
 
-  const handleRoleChange = async (newRole: UserRole) => {
+  const handleRoleChange = async (newRole: SelfAssignableRole) => {
     if (newRole === userRole) return;
 
     try {
@@ -499,7 +510,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     notificationId?: string
   ) => {
     if (!isAuthenticated || userRole !== 'moderador') {
-      showToast('Altere seu perfil para Moderador para acessar a moderação.');
+      showToast('Apenas contas de moderador acessam o painel de moderação.');
       return;
     }
 
@@ -585,6 +596,26 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     );
   }
 
+  if (isAdminOpen) {
+    return (
+      <>
+        {toastMessage && (
+          <div
+            className="position-fixed bottom-0 end-0 m-4 px-4 py-3 rounded-3 shadow-lg bg-dark text-white d-flex align-items-center gap-2"
+            style={{ zIndex: 1080 }}
+          >
+            <CheckCircle2 size={18} className="text-success" />
+            <span className="small fw-medium">{toastMessage}</span>
+          </div>
+        )}
+        <AdminPage
+          onBackToHome={() => setIsAdminOpen(false)}
+          onShowToast={showToast}
+        />
+      </>
+    );
+  }
+
   if (isCheckoutOpen) {
     return (
       <CheckoutPage
@@ -638,6 +669,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         }}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenModerator={handleOpenModerator}
+        onOpenAdmin={() => {
+          setIsAdminOpen(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onOpenMyProfile={handleOpenMyProfile}
       />

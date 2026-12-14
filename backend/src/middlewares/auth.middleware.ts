@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 
 export interface AuthPayload {
   userId: string;
-  role: 'comprador' | 'artista' | 'moderador';
+  role: 'comprador' | 'artista' | 'moderador' | 'administrador';
 }
 
 declare global {

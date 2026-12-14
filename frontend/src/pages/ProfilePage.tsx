@@ -47,6 +47,7 @@ const ROLE_LABELS: Record<ProfileRole, string> = {
   comprador: 'Comprador',
   artista: 'Artista',
   moderador: 'Moderador',
+  administrador: 'Administrador',
 };
 
 function formatCount(value: number, singular: string, plural: string) {
@@ -393,7 +394,7 @@ function ProfilePage({
               <small className="text-secondary">
                 {isArtist
                   ? 'Visível para todos que acessarem seu perfil.'
-                  : 'Visível apenas para você enquanto seu perfil for de comprador ou moderador.'}
+                  : 'Visível apenas para você enquanto seu perfil não for de artista.'}
               </small>
               <small className="text-secondary">{draftBio.length}/280</small>
             </div>
