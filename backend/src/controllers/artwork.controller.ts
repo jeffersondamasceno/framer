@@ -4,6 +4,11 @@ import { Request, Response } from 'express';
 import type { RatingValue } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
+import {
+  canAddEvidence,
+  EVIDENCE_LOCKED_MESSAGE,
+  hasEvidenceToReview,
+} from '../lib/artwork-evidence';
 import { UPLOADS_DIR } from '../middlewares/upload.middleware';
 import {
   createArtworkSchema,
@@ -66,6 +71,9 @@ function parseCreativeProcessBody(
     return step;
   });
 }
+
+const EVIDENCE_ADDED_MESSAGE =
+  'Evidência adicionada! A obra foi enviada para análise da moderação.';
 
 export interface ArtworkRatingSummary {
   likesCount: number;
@@ -356,20 +364,17 @@ export class ArtworkController {
         });
 
         const stepsCount = created.creativeProcess.length;
-        const notificationMessage =
-          stepsCount > 0
-            ? `enviou uma nova obra com ${stepsCount} ${
+        if (hasEvidenceToReview(stepsCount)) {
+          await tx.moderatorNotification.create({
+            data: {
+              artworkId: created.id,
+              stepsCount,
+              message: `enviou uma nova obra com ${stepsCount} ${
                 stepsCount === 1 ? 'etapa' : 'etapas'
-              } de processo para análise anti-IA.`
-            : 'enviou uma nova obra sem etapas de processo anexadas para análise.';
-
-        await tx.moderatorNotification.create({
-          data: {
-            artworkId: created.id,
-            stepsCount,
-            message: notificationMessage,
-          },
-        });
+              } de processo para análise anti-IA.`,
+            },
+          });
+        }
 
         return created;
       });
@@ -480,8 +485,9 @@ export class ArtworkController {
           },
         });
 
-        if (data.creativeProcess) {
-          const stepsCount = updated.creativeProcess.length;
+        const updatedStepsCount = updated.creativeProcess.length;
+        if (data.creativeProcess && hasEvidenceToReview(updatedStepsCount)) {
+          const stepsCount = updatedStepsCount;
           await tx.moderatorNotification.create({
             data: {
               artworkId: updated.id,
@@ -513,18 +519,20 @@ export class ArtworkController {
   }
 
   async addProcessStep(req: Request, res: Response) {
+    const files = (req.files as UploadedArtworkFiles) || {};
+    const allUploads = [...(files.stepMedia ?? []), ...(files.image ?? [])];
+    const stepFile = allUploads[0];
+    const uploadedUrl = stepFile ? buildFileUrl(req, stepFile.filename) : null;
+    let savedStep: unknown = null;
+
     try {
       const id = String(req.params.id);
       const artistId = req.user!.userId;
-      const files = (req.files as UploadedArtworkFiles) || {};
-      const stepFile = files.stepMedia?.[0] ?? files.image?.[0];
 
       const rawStep = {
         ...req.body,
         ...(req.body.order !== undefined && { order: Number(req.body.order) }),
-        mediaUrl: stepFile
-          ? buildFileUrl(req, stepFile.filename)
-          : req.body.mediaUrl,
+        mediaUrl: uploadedUrl ?? req.body.mediaUrl,
       };
 
       const stepData = creativeStepSchema.parse(rawStep);
@@ -539,6 +547,10 @@ export class ArtworkController {
 
       if (artwork.artistId !== artistId) {
         return res.status(403).json({ message: 'Permissão negada para esta obra.' });
+      }
+
+      if (!canAddEvidence(artwork.moderationStatus)) {
+        return res.status(409).json({ message: EVIDENCE_LOCKED_MESSAGE });
       }
 
       const currentStepsCount = await prisma.creativeProcessStep.count({
@@ -581,18 +593,52 @@ export class ArtworkController {
 
         return createdStep;
       });
+      savedStep = step;
+
+      const updatedArtwork = await prisma.artwork.findUniqueOrThrow({
+        where: { id },
+        include: {
+          artist: {
+            select: {
+              id: true,
+              name: true,
+              avatarUrl: true,
+              handle: true,
+            },
+          },
+          creativeProcess: {
+            orderBy: { order: 'asc' },
+          },
+        },
+      });
+      const [formatted] = await formatArtworksWithRatings([updatedArtwork], artistId);
 
       return res.status(201).json({
-        message: 'Etapa do processo criativo adicionada!',
+        message: EVIDENCE_ADDED_MESSAGE,
         step,
+        artwork: formatted,
       });
     } catch (error) {
+      if (savedStep) {
+        return res.status(201).json({
+          message: EVIDENCE_ADDED_MESSAGE,
+          step: savedStep,
+          artwork: null,
+        });
+      }
       if (error instanceof ZodError) {
         return res
           .status(400)
           .json({ message: 'Dados da etapa inválidos.', errors: error.errors });
       }
       return res.status(500).json({ message: 'Erro ao adicionar etapa.' });
+    } finally {
+      const filesToRemove = savedStep ? allUploads.slice(1) : allUploads;
+      await Promise.all(
+        filesToRemove.map((file) =>
+          removeUploadedFileByUrl(buildFileUrl(req, file.filename))
+        )
+      );
     }
   }
 

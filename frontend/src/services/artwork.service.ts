@@ -2,6 +2,7 @@ import { apiRequest } from './api';
 import type {
   Artwork,
   ArtworkRatingSummary,
+  CreativeProcessStep,
   RatingValue,
 } from '../types/artwork';
 
@@ -32,4 +33,47 @@ export async function removeArtworkRating(
   return apiRequest<ArtworkRatingSummary>(`/artworks/${artworkId}/rating`, {
     method: 'DELETE',
   });
+}
+
+export class EvidenceSavedError extends Error {
+  constructor() {
+    super(
+      'Evidência enviada, mas não foi possível atualizar a tela. Recarregue a página para vê-la.'
+    );
+  }
+}
+
+export interface NewEvidenceInput {
+  title: string;
+  description: string;
+  type: CreativeProcessStep['type'];
+  timestamp: string;
+  file: File;
+}
+
+export async function addArtworkEvidence(
+  artworkId: string,
+  input: NewEvidenceInput
+): Promise<Artwork> {
+  const formData = new FormData();
+  formData.append('title', input.title.trim());
+  formData.append('description', input.description.trim());
+  formData.append('type', input.type);
+  formData.append('timestamp', input.timestamp.trim());
+  formData.append('stepMedia', input.file);
+
+  const { artwork } = await apiRequest<{
+    message: string;
+    artwork: Artwork | null;
+  }>(`/artworks/${artworkId}/steps`, { method: 'POST', body: formData });
+  if (artwork) return artwork;
+
+  try {
+    const refreshed = await apiRequest<{ artwork: Artwork }>(
+      `/artworks/${artworkId}`
+    );
+    return refreshed.artwork;
+  } catch {
+    throw new EvidenceSavedError();
+  }
 }

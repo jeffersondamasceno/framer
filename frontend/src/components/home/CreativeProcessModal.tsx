@@ -4,6 +4,7 @@ import {
   Flag,
   Image as ImageIcon,
   Layers,
+  Plus,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -11,8 +12,10 @@ import {
   X,
 } from 'lucide-react';
 import type { Artwork, RatingValue } from '../../types/artwork';
+import { useState } from 'react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import ArtworkRating from './ArtworkRating';
+import AddEvidenceForm from './AddEvidenceForm';
 
 interface CreativeProcessModalProps {
   artwork: Artwork | null;
@@ -23,6 +26,7 @@ interface CreativeProcessModalProps {
   onDeleteRequest?: (artwork: Artwork) => void;
   onOpenArtist?: (artistId: string) => void;
   onReport?: (artwork: Artwork) => void;
+  onEvidenceAdded?: (artwork: Artwork) => void;
 }
 
 function CreativeProcessModal({
@@ -34,7 +38,10 @@ function CreativeProcessModal({
   onDeleteRequest,
   onOpenArtist,
   onReport,
+  onEvidenceAdded,
 }: CreativeProcessModalProps) {
+  const [evidenceFormFor, setEvidenceFormFor] = useState<string | null>(null);
+
   useDocumentTitle(
     artwork ? `${artwork.title} por ${artwork.artistName}` : null,
     'overlay'
@@ -44,6 +51,10 @@ function CreativeProcessModal({
 
   const hasHumanAuthorshipSeal =
     artwork.hasHumanAuthorshipSeal ?? artwork.moderationStatus === 'approved';
+  const canAddEvidence =
+    isOwner && Boolean(onEvidenceAdded) && artwork.moderationStatus !== 'approved';
+  const isAddingEvidence = evidenceFormFor === artwork.id;
+  const hasSteps = artwork.creativeProcess.length > 0;
 
   return (
     <div
@@ -138,14 +149,22 @@ function CreativeProcessModal({
                     <div className="fw-bold text-dark d-flex align-items-center gap-1 mb-1">
                       <ShieldAlert size={15} className="text-framer" />
                       <span>
-                        {artwork.moderationStatus === 'pending'
+                        {!hasSteps
+                          ? 'Selo Anti-IA ainda não solicitado'
+                          : artwork.moderationStatus === 'pending'
                           ? 'Selo Anti-IA em análise pela moderação'
                           : artwork.moderationStatus === 'changes_requested'
                             ? 'Moderação solicitou mais provas do processo'
                             : 'Selo Anti-IA não concedido nesta análise'}
                       </span>
                     </div>
-                    {artwork.moderationNote && (
+                    {!hasSteps && (
+                      <p className="text-secondary mb-1">
+                        Adicione evidências do processo criativo para que a
+                        moderação avalie a autoria da obra.
+                      </p>
+                    )}
+                    {hasSteps && artwork.moderationNote && (
                       <p className="text-secondary mb-1">
                         {artwork.moderationNote}
                       </p>
@@ -186,6 +205,13 @@ function CreativeProcessModal({
               </p>
 
               <div className="d-flex flex-column gap-3">
+                {!hasSteps && (
+                  <div className="p-3 rounded-3 bg-framer-surface border border-framer-subtle text-center small text-secondary">
+                    {canAddEvidence
+                      ? 'Nenhuma etapa registrada ainda. Adicione esboços, fotos em andamento ou vídeos para que a moderação possa avaliar a autoria.'
+                      : 'O artista ainda não registrou etapas do processo criativo desta obra.'}
+                  </div>
+                )}
                 {artwork.creativeProcess.map((step, index) => (
                   <div
                     key={step.id}
@@ -224,6 +250,27 @@ function CreativeProcessModal({
                     )}
                   </div>
                 ))}
+
+                {canAddEvidence &&
+                  (isAddingEvidence ? (
+                    <AddEvidenceForm
+                      artworkId={artwork.id}
+                      onCancel={() => setEvidenceFormFor(null)}
+                      onAdded={(updated) => {
+                        setEvidenceFormFor(null);
+                        onEvidenceAdded?.(updated);
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEvidenceFormFor(artwork.id)}
+                      className="btn btn-sm btn-framer-outline rounded-pill px-3 fw-semibold d-inline-flex align-items-center justify-content-center gap-1 align-self-start"
+                    >
+                      <Plus size={15} />
+                      Adicionar evidência
+                    </button>
+                  ))}
               </div>
             </div>
           </div>

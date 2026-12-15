@@ -313,8 +313,21 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     });
     setProfileRefreshKey((key) => key + 1);
     showToast(
-      `Obra "${newArtwork.title}" publicada na vitrine e enviada para análise da moderação!`
+      newArtwork.creativeProcess.length > 0
+        ? `Obra "${newArtwork.title}" publicada na vitrine e enviada para análise da moderação!`
+        : `Obra "${newArtwork.title}" publicada na vitrine! Adicione etapas do processo criativo para solicitar o selo Anti-IA.`
     );
+  };
+
+  const handleEvidenceAdded = (updatedArtwork: Artwork) => {
+    setArtworks((prev) =>
+      prev.map((item) => (item.id === updatedArtwork.id ? updatedArtwork : item))
+    );
+    setSelectedArtwork((current) =>
+      current?.id === updatedArtwork.id ? updatedArtwork : current
+    );
+    setProfileRefreshKey((key) => key + 1);
+    showToast('Evidência adicionada! A obra foi enviada para análise da moderação.');
   };
 
   const handleConfirmDeleteArtwork = async () => {
@@ -794,6 +807,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onDeleteRequest={setArtworkToDelete}
         onOpenArtist={handleOpenProfile}
         onReport={handleReportArtwork}
+        onEvidenceAdded={handleEvidenceAdded}
       />
 
       <ReportModal

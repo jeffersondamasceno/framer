@@ -6,6 +6,13 @@ import {
   reviewSubmissionSchema,
 } from '../schemas/moderation.schema';
 import { formatDateTimePt, formatRelativeTimePt } from '../lib/date-format';
+import {
+  HAS_EVIDENCE_FILTER,
+  hasEvidenceToReview,
+  NO_EVIDENCE_TO_REVIEW_MESSAGE,
+} from '../lib/artwork-evidence';
+
+const NOTIFICATION_HAS_EVIDENCE = { artwork: HAS_EVIDENCE_FILTER };
 
 function formatSubmissionResponse(artwork: any) {
   const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
@@ -71,7 +78,7 @@ export class ModerationController {
     try {
       const { status, search } = listModerationQuerySchema.parse(req.query);
 
-      const where: any = {};
+      const where: any = { ...HAS_EVIDENCE_FILTER };
 
       if (status !== 'all') {
         where.moderationStatus = status;
@@ -126,14 +133,22 @@ export class ModerationController {
           },
           orderBy: { createdAt: 'desc' },
         }),
-        prisma.artwork.count(),
-        prisma.artwork.count({ where: { moderationStatus: 'pending' } }),
-        prisma.artwork.count({ where: { moderationStatus: 'approved' } }),
-        prisma.artwork.count({ where: { moderationStatus: 'rejected' } }),
+        prisma.artwork.count({ where: HAS_EVIDENCE_FILTER }),
         prisma.artwork.count({
-          where: { moderationStatus: 'changes_requested' },
+          where: { ...HAS_EVIDENCE_FILTER, moderationStatus: 'pending' },
         }),
-        prisma.moderatorNotification.count({ where: { isRead: false } }),
+        prisma.artwork.count({
+          where: { ...HAS_EVIDENCE_FILTER, moderationStatus: 'approved' },
+        }),
+        prisma.artwork.count({
+          where: { ...HAS_EVIDENCE_FILTER, moderationStatus: 'rejected' },
+        }),
+        prisma.artwork.count({
+          where: { ...HAS_EVIDENCE_FILTER, moderationStatus: 'changes_requested' },
+        }),
+        prisma.moderatorNotification.count({
+          where: { ...NOTIFICATION_HAS_EVIDENCE, isRead: false },
+        }),
       ]);
 
       return res.json({
@@ -164,6 +179,7 @@ export class ModerationController {
     try {
       const [notifications, unreadCount] = await Promise.all([
         prisma.moderatorNotification.findMany({
+          where: NOTIFICATION_HAS_EVIDENCE,
           take: 30,
           orderBy: { createdAt: 'desc' },
           include: {
@@ -182,7 +198,9 @@ export class ModerationController {
             },
           },
         }),
-        prisma.moderatorNotification.count({ where: { isRead: false } }),
+        prisma.moderatorNotification.count({
+          where: { ...NOTIFICATION_HAS_EVIDENCE, isRead: false },
+        }),
       ]);
 
       return res.json({
@@ -265,10 +283,15 @@ export class ModerationController {
 
       const existingArtwork = await prisma.artwork.findUnique({
         where: { id },
+        include: { _count: { select: { creativeProcess: true } } },
       });
 
       if (!existingArtwork) {
         return res.status(404).json({ message: 'Obra não encontrada.' });
+      }
+
+      if (!hasEvidenceToReview(existingArtwork._count.creativeProcess)) {
+        return res.status(409).json({ message: NO_EVIDENCE_TO_REVIEW_MESSAGE });
       }
 
       const updatedArtwork = await prisma.$transaction(async (tx) => {
