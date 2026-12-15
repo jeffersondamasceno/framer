@@ -39,11 +39,11 @@ export async function apiRequest<T>(
     },
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data.message || 'Erro ao comunicar com o servidor.');
+    throw new Error(data?.message || 'Erro ao comunicar com o servidor.');
   }
 
-  return data;
+  return data as T;
 }
