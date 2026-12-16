@@ -16,6 +16,18 @@ export interface BuyerInfo {
   state: string;
 }
 
+export interface ShippingInfo {
+  fullName: string;
+  phone: string;
+  zipCode: string;
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+}
+
 export interface CreditCardInfo {
   cardNumber: string;
   cardHolder: string;

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
 
 import { MOCK_ARTWORKS } from '../data/mockArtwork';
 import type {
@@ -32,6 +31,11 @@ import CheckoutPage from './CheckoutPage';
 import ModeratorPage from './ModeratorPage';
 import AdminPage from './AdminPage';
 import ProfilePage from './ProfilePage';
+import PlanPage from './PlanPage';
+import OrdersPage from './OrdersPage';
+import StatsPage from './StatsPage';
+import Toast from '../components/common/Toast';
+import type { AccountView } from '../types/plan';
 import {
   apiRequest,
   resolveUserAvatar,
@@ -43,6 +47,7 @@ import {
   deleteArtwork,
   listArtworks,
   rateArtwork,
+  registerArtworkView,
   removeArtworkRating,
 } from '../services/artwork.service';
 import {
@@ -102,6 +107,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   const [isModeratorOpen, setIsModeratorOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [accountView, setAccountView] = useState<AccountView | null>(null);
   const [moderatorFocusId, setModeratorFocusId] = useState<string | null>(null);
   const [moderatorNotifications, setModeratorNotifications] = useState<
     ModeratorNotification[]
@@ -121,6 +127,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     !showAuthModal &&
     !isModeratorOpen &&
     !isAdminOpen &&
+    !accountView &&
     !isCheckoutOpen &&
     !profileUserId;
   useDocumentTitle(isShowingCatalog ? 'Vitrine de obras' : null);
@@ -138,6 +145,13 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
       // Silencioso caso o servidor esteja indisponível
     }
   }, []);
+
+  const selectedArtworkId = selectedArtwork?.id;
+  useEffect(() => {
+    if (!selectedArtworkId) return;
+    if (MOCK_ARTWORKS.some((mock) => mock.id === selectedArtworkId)) return;
+    void registerArtworkView(selectedArtworkId);
+  }, [selectedArtworkId]);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -211,6 +225,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   const handleOpenProfile = (userId: string) => {
     setIsCheckoutOpen(false);
+    setAccountView(null);
     setIsModeratorOpen(false);
     setIsAdminOpen(false);
     setIsCartOpen(false);
@@ -268,6 +283,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     setCart([]);
     setIsCartOpen(false);
     setIsCheckoutOpen(false);
+    setAccountView(null);
     setIsModeratorOpen(false);
     setIsAdminOpen(false);
     setModeratorNotifications([]);
@@ -408,6 +424,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     }
     if (artwork.artistId === currentUser.id) {
       showToast('Você não pode adicionar sua própria obra ao carrinho.');
+      return;
+    }
+    if (cart.some((item) => item.artwork.id === artwork.id)) {
+      showToast('Esta obra já está no seu carrinho.');
       return;
     }
     updateCart((prev) => addItemToCart(prev, artwork));
@@ -573,10 +593,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   );
 
   const cartTotal = cart.reduce(
-    (acc, item) => acc + item.artwork.price * item.quantity,
+    (acc, item) => acc + item.artwork.price,
     0
   );
-  const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const cartCount = cart.length;
 
   if (showAuthModal) {
     return <AuthPage onAuthSuccess={handleAuthSuccess} />;
@@ -585,15 +605,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   if (isModeratorOpen) {
     return (
       <>
-        {toastMessage && (
-          <div
-            className="position-fixed bottom-0 end-0 m-4 px-4 py-3 rounded-3 shadow-lg bg-dark text-white d-flex align-items-center gap-2"
-            style={{ zIndex: 1080 }}
-          >
-            <CheckCircle2 size={18} className="text-success" />
-            <span className="small fw-medium">{toastMessage}</span>
-          </div>
-        )}
+        <Toast message={toastMessage} />
         <ModeratorPage
           initialSubmissionId={moderatorFocusId}
           onBackToHome={() => {
@@ -612,17 +624,35 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   if (isAdminOpen) {
     return (
       <>
-        {toastMessage && (
-          <div
-            className="position-fixed bottom-0 end-0 m-4 px-4 py-3 rounded-3 shadow-lg bg-dark text-white d-flex align-items-center gap-2"
-            style={{ zIndex: 1080 }}
-          >
-            <CheckCircle2 size={18} className="text-success" />
-            <span className="small fw-medium">{toastMessage}</span>
-          </div>
-        )}
+        <Toast message={toastMessage} />
         <AdminPage
           onBackToHome={() => setIsAdminOpen(false)}
+          onShowToast={showToast}
+        />
+      </>
+    );
+  }
+
+  if (accountView === 'plan') {
+    return (
+      <>
+        <Toast message={toastMessage} />
+        <PlanPage onBack={() => setAccountView(null)} onShowToast={showToast} />
+      </>
+    );
+  }
+
+  if (accountView === 'stats') {
+    return <StatsPage onBack={() => setAccountView(null)} />;
+  }
+
+  if (accountView === 'orders') {
+    return (
+      <>
+        <Toast message={toastMessage} />
+        <OrdersPage
+          isArtist={userRole === 'artista'}
+          onBack={() => setAccountView(null)}
           onShowToast={showToast}
         />
       </>
@@ -639,6 +669,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         onRemoveItem={handleRemoveFromCart}
         onPaymentSuccess={(order) => {
           updateCart(() => []);
+          loadArtworks();
           showToast(`Pedido ${order.orderNumber} confirmado (simulação)!`);
         }}
       />
@@ -647,15 +678,7 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   return (
     <div id="top" className="framer-page d-flex flex-column">
-      {toastMessage && (
-        <div
-          className="position-fixed bottom-0 end-0 m-4 px-4 py-3 rounded-3 shadow-lg bg-dark text-white d-flex align-items-center gap-2"
-          style={{ zIndex: 1080 }}
-        >
-          <CheckCircle2 size={18} className="text-success" />
-          <span className="small fw-medium">{toastMessage}</span>
-        </div>
-      )}
+      <Toast message={toastMessage} />
 
       <HomeNavbar
         isAuthenticated={isAuthenticated}
@@ -688,6 +711,10 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         }}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onOpenMyProfile={handleOpenMyProfile}
+        onOpenAccountView={(view) => {
+          setAccountView(view);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {profileUserId ? (

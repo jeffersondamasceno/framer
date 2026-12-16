@@ -1,4 +1,5 @@
 import type { CartItem } from '../types/artwork';
+import type { Order } from '../types/order';
 import type {
   BuyerInfo,
   CreditCardInfo,
@@ -132,45 +133,39 @@ export function validateCheckoutForm(
   return errors;
 }
 
-export function simulateOrderPayment(
+export function buildOrderReceipt(
+  order: Order,
   buyer: BuyerInfo,
   paymentMethod: PaymentMethod,
   card: CreditCardInfo,
-  items: CartItem[],
-  total: number
-): Promise<SimulatedOrder> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const randomCode = Math.floor(100000 + Math.random() * 900000);
-      const orderNumber = `FRM-${randomCode}`;
-      const cardDigits = onlyDigits(card.cardNumber);
+  items: CartItem[]
+): SimulatedOrder {
+  const randomCode = Math.floor(100000 + Math.random() * 900000);
+  const cardDigits = onlyDigits(card.cardNumber);
 
-      resolve({
-        orderNumber,
-        createdAt: new Date().toLocaleString('pt-BR'),
-        buyer: { ...buyer },
-        paymentMethod,
-        installments:
-          paymentMethod === 'credit_card' ? card.installments : undefined,
-        cardLast4:
-          paymentMethod === 'credit_card' && cardDigits.length >= 4
-            ? cardDigits.slice(-4)
-            : undefined,
-        pixCode:
-          paymentMethod === 'pix'
-            ? `00020126580014BR.GOV.BCB.PIX0136framer-marketplace-${randomCode}5204000053039865802BR5918FRAMER ARTE LTDA6009SAO PAULO62070503***6304ABCD`
-            : undefined,
-        boletoLine:
-          paymentMethod === 'boleto'
-            ? `23793.38128 60000.000003 00000.${randomCode}0 1 998500000${Math.round(
-                total * 100
-              )
-                .toString()
-                .padStart(5, '0')}`
-            : undefined,
-        items: items.map((item) => ({ ...item })),
-        total,
-      });
-    }, 1300);
-  });
+  return {
+    orderNumber: order.code,
+    createdAt: new Date(order.createdAt).toLocaleString('pt-BR'),
+    buyer: { ...buyer },
+    paymentMethod,
+    installments: paymentMethod === 'credit_card' ? card.installments : undefined,
+    cardLast4:
+      paymentMethod === 'credit_card' && cardDigits.length >= 4
+        ? cardDigits.slice(-4)
+        : undefined,
+    pixCode:
+      paymentMethod === 'pix'
+        ? `00020126580014BR.GOV.BCB.PIX0136framer-marketplace-${randomCode}5204000053039865802BR5918FRAMER ARTE LTDA6009SAO PAULO62070503***6304ABCD`
+        : undefined,
+    boletoLine:
+      paymentMethod === 'boleto'
+        ? `23793.38128 60000.000003 00000.${randomCode}0 1 998500000${Math.round(
+            order.total * 100
+          )
+            .toString()
+            .padStart(5, '0')}`
+        : undefined,
+    items: items.map((item) => ({ ...item })),
+    total: order.total,
+  };
 }

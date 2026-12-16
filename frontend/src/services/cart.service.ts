@@ -44,10 +44,12 @@ export function loadUserCart(userId: string): CartItem[] {
       return [];
     }
 
-    return parsed.filter(
-      (item): item is CartItem =>
-        isValidCartItem(item) && item.artwork.artistId !== userId
-    );
+    return parsed
+      .filter(
+        (item): item is CartItem =>
+          isValidCartItem(item) && item.artwork.artistId !== userId
+      )
+      .map((item) => ({ ...item, quantity: 1 }));
   } catch {
     return [];
   }
@@ -74,11 +76,7 @@ export function saveUserCart(userId: string, items: CartItem[]): void {
 export function addItemToCart(items: CartItem[], artwork: Artwork): CartItem[] {
   const existing = items.find((item) => item.artwork.id === artwork.id);
   if (existing) {
-    return items.map((item) =>
-      item.artwork.id === artwork.id
-        ? { ...item, quantity: item.quantity + 1 }
-        : item
-    );
+    return items;
   }
 
   return [...items, { artwork, quantity: 1 }];

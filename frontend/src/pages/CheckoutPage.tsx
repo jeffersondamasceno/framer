@@ -16,7 +16,9 @@ import {
   User,
 } from 'lucide-react';
 
+import { ApiError } from '../services/api';
 import type { AuthUser } from '../services/api';
+import { createOrder } from '../services/order.service';
 import type { CartItem } from '../types/artwork';
 import type {
   BuyerInfo,
@@ -32,7 +34,7 @@ import {
   formatCpf,
   formatCurrencyBRL,
   formatPhone,
-  simulateOrderPayment,
+  buildOrderReceipt,
   validateCheckoutForm,
 } from '../utils/checkoutFormatters';
 import HomeFooter from '../components/home/HomeFooter';
@@ -107,6 +109,7 @@ function CheckoutPage({
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isProcessing, setIsProcessing] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<SimulatedOrder | null>(
     null
   );
@@ -184,19 +187,50 @@ function CheckoutPage({
     }
 
     setErrors({});
+    setSubmitError(null);
     setIsProcessing(true);
 
     try {
-      const order = await simulateOrderPayment(
+      const { fullName, phone, zipCode, street, number, complement, neighborhood, city, state } =
+        buyerInfo;
+      const created = await createOrder({
+        artworkIds: items.map((item) => item.artwork.id),
+        paymentMethod,
+        shipping: {
+          fullName,
+          phone,
+          zipCode,
+          street,
+          number,
+          complement: complement.trim() || undefined,
+          neighborhood,
+          city,
+          state,
+        },
+      });
+      const order = buildOrderReceipt(
+        created,
         buyerInfo,
         paymentMethod,
         cardInfo,
-        items,
-        total
+        items
       );
       setCompletedOrder(order);
       onPaymentSuccess(order);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const ids = (err.data as { artworkIds?: unknown } | null)?.artworkIds;
+        if (Array.isArray(ids)) {
+          const inCart = new Set(items.map((item) => item.artwork.id));
+          ids
+            .filter((id): id is string => typeof id === 'string' && inCart.has(id))
+            .forEach((id) => onRemoveItem(id));
+        }
+      }
+      setSubmitError(
+        err instanceof Error ? err.message : 'Erro ao finalizar o pedido.'
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -384,14 +418,11 @@ function CheckoutPage({
                             {item.artwork.title}
                           </div>
                           <small className="text-secondary">
-                            {item.artwork.artistName} &bull; Qtd:{' '}
-                            {item.quantity}
+                            {item.artwork.artistName}
                           </small>
                         </div>
                         <span className="fw-bold">
-                          {formatCurrencyBRL(
-                            item.artwork.price * item.quantity
-                          )}
+                          {formatCurrencyBRL(item.artwork.price)}
                         </span>
                       </div>
                     ))}
@@ -438,6 +469,12 @@ function CheckoutPage({
             método de pagamento para simular o pedido.
           </p>
         </div>
+
+        {items.length === 0 && submitError && (
+          <div className="alert alert-danger small py-2 mb-3" role="alert">
+            {submitError}
+          </div>
+        )}
 
         {items.length === 0 ? (
           <div className="bg-white rounded-4 border border-framer-subtle p-5 text-center">
@@ -1022,10 +1059,7 @@ function CheckoutPage({
                       Resumo do Pedido
                     </h2>
                     <span className="small text-secondary">
-                      {items.reduce((acc, item) => acc + item.quantity, 0)}{' '}
-                      {items.reduce((acc, item) => acc + item.quantity, 0) === 1
-                        ? 'item'
-                        : 'itens'}
+                      {items.length} {items.length === 1 ? 'item' : 'itens'}
                     </span>
                   </div>
 
@@ -1049,7 +1083,6 @@ function CheckoutPage({
                             {item.artwork.artistName}
                           </small>
                           <small className="fw-semibold text-framer">
-                            {item.quantity}x{' '}
                             {formatCurrencyBRL(item.artwork.price)}
                           </small>
                         </div>
@@ -1084,6 +1117,12 @@ function CheckoutPage({
                     </div>
                   </div>
 
+                  {submitError && (
+                    <div className="alert alert-danger small py-2 mb-3" role="alert">
+                      {submitError}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={isProcessing}
@@ -1096,7 +1135,7 @@ function CheckoutPage({
                           role="status"
                           aria-hidden="true"
                         />
-                        <span>Simulando pagamento...</span>
+                        <span>Processando pagamento...</span>
                       </>
                     ) : (
                       <>

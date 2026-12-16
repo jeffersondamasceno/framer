@@ -5,6 +5,12 @@ import type { RatingValue } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
 import {
+  artworkLimitMessage,
+  canPublishArtwork,
+  getEffectivePlan,
+  PLAN_STATE_SELECT,
+} from '../lib/plans';
+import {
   canAddEvidence,
   EVIDENCE_LOCKED_MESSAGE,
   hasEvidenceToReview,
@@ -41,6 +47,28 @@ async function removeUploadedFileByUrl(fileUrl: string): Promise<void> {
   } catch {
     // Ignora caso seja uma URL externa ou o arquivo já tenha sido removido
   }
+}
+
+async function ensureCanActivateArtwork(artistId: string): Promise<boolean> {
+  const [state, activeCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: artistId },
+      select: PLAN_STATE_SELECT,
+    }),
+    prisma.artwork.count({ where: { artistId, isAvailable: true } }),
+  ]);
+  if (!state) return false;
+  return canPublishArtwork(getEffectivePlan(state, new Date()), activeCount);
+}
+
+async function removeUploadedFiles(
+  req: Request,
+  files: UploadedArtworkFiles
+): Promise<void> {
+  const all = [...(files.image ?? []), ...(files.stepMedia ?? [])];
+  await Promise.all(
+    all.map((file) => removeUploadedFileByUrl(buildFileUrl(req, file.filename)))
+  );
 }
 
 function parseCreativeProcessBody(
@@ -325,6 +353,11 @@ export class ArtworkController {
 
       const data = createArtworkSchema.parse(rawPayload);
 
+      if (!(await ensureCanActivateArtwork(artistId))) {
+        await removeUploadedFiles(req, files);
+        return res.status(409).json({ message: artworkLimitMessage() });
+      }
+
       const artwork = await prisma.$transaction(async (tx) => {
         const created = await tx.artwork.create({
           data: {
@@ -337,6 +370,7 @@ export class ArtworkController {
             imageUrl: data.imageUrl,
             artistId,
             moderationStatus: 'pending',
+            submittedAt: new Date(),
             creativeProcess: {
               create: data.creativeProcess.map((step, idx) => ({
                 title: step.title,
@@ -436,6 +470,30 @@ export class ArtworkController {
         return res.status(403).json({ message: 'Você só pode editar suas próprias obras.' });
       }
 
+      if (data.isAvailable === true && !existingArtwork.isAvailable) {
+        const activeSales = await prisma.orderItem.count({
+          where: {
+            artworkId: id,
+            artistOrder: { status: { notIn: ['cancelado', 'reembolsado'] } },
+          },
+        });
+        if (activeSales > 0) {
+          await removeUploadedFiles(req, files);
+          return res.status(409).json({
+            message: 'Esta obra já foi vendida e não pode voltar à vitrine.',
+          });
+        }
+      }
+
+      if (
+        data.isAvailable === true &&
+        !existingArtwork.isAvailable &&
+        !(await ensureCanActivateArtwork(artistId))
+      ) {
+        await removeUploadedFiles(req, files);
+        return res.status(409).json({ message: artworkLimitMessage() });
+      }
+
       const updatedArtwork = await prisma.$transaction(async (tx) => {
         if (data.creativeProcess) {
           await tx.creativeProcessStep.deleteMany({ where: { artworkId: id } });
@@ -454,6 +512,7 @@ export class ArtworkController {
             isAvailable: data.isAvailable,
             ...(data.creativeProcess && {
               moderationStatus: 'pending',
+              submittedAt: new Date(),
               moderationNote: null,
               moderationReasons: [],
               reviewedAt: null,
@@ -576,6 +635,7 @@ export class ArtworkController {
           where: { id },
           data: {
             moderationStatus: 'pending',
+            submittedAt: new Date(),
             moderationNote: null,
             moderationReasons: [],
             reviewedAt: null,
@@ -691,6 +751,41 @@ export class ArtworkController {
     }
   }
 
+  async registerView(req: Request, res: Response) {
+    try {
+      const id = String(req.params.id);
+      const viewerId = req.user?.userId ?? null;
+
+      const artwork = await prisma.artwork.findUnique({
+        where: { id },
+        select: { id: true, artistId: true },
+      });
+
+      if (!artwork) {
+        return res.status(404).json({ message: 'Obra não encontrada.' });
+      }
+
+      if (viewerId) {
+        if (artwork.artistId === viewerId) return res.status(204).end();
+
+        const recent = await prisma.artworkView.findFirst({
+          where: {
+            artworkId: id,
+            viewerId,
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          select: { id: true },
+        });
+        if (recent) return res.status(204).end();
+      }
+
+      await prisma.artworkView.create({ data: { artworkId: id, viewerId } });
+      return res.status(204).end();
+    } catch (error) {
+      return res.status(500).json({ message: 'Erro ao registrar visualização.' });
+    }
+  }
+
   async delete(req: Request, res: Response) {
     try {
       const id = String(req.params.id);
@@ -713,10 +808,13 @@ export class ArtworkController {
         return res.status(403).json({ message: 'Você só pode remover suas próprias obras.' });
       }
 
+      const hasOrders =
+        (await prisma.orderItem.count({ where: { artworkId: id } })) > 0;
+
       await prisma.artwork.delete({ where: { id } });
 
       const urlsToRemove = [
-        existingArtwork.imageUrl,
+        ...(hasOrders ? [] : [existingArtwork.imageUrl]),
         ...existingArtwork.creativeProcess.map((step) => step.mediaUrl),
       ];
       await Promise.all(urlsToRemove.map(removeUploadedFileByUrl));

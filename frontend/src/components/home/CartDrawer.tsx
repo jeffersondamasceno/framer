@@ -67,7 +67,7 @@ function CartDrawer({
                       {item.artwork.artistName}
                     </small>
                     <span className="small fw-bold text-framer">
-                      {item.quantity}x R$ {item.artwork.price.toFixed(2).replace('.', ',')}
+                      R$ {item.artwork.price.toFixed(2).replace('.', ',')}
                     </span>
                   </div>
                   <button

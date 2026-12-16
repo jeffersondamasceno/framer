@@ -13,6 +13,8 @@ const artworkController = new ArtworkController();
 artworkRoutes.get('/', optionalAuthMiddleware, artworkController.list);
 artworkRoutes.get('/:id', optionalAuthMiddleware, artworkController.getById);
 
+artworkRoutes.post('/:id/view', optionalAuthMiddleware, artworkController.registerView);
+
 artworkRoutes.put('/:id/rating', authMiddleware, artworkController.rate);
 artworkRoutes.delete('/:id/rating', authMiddleware, artworkController.removeRating);
 

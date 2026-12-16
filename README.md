@@ -14,7 +14,7 @@ A avaliação não pretende identificar ou afirmar que uma obra foi gerada por i
 
 Para tal, a plataforma conta com recursos de documentação do processo criativo, permitindo que artistas apresentem registros de diferentes etapas de produção por meio de imagens, vídeos e esboços, que são analisados por revisores humanos no painel de moderação.
 
-Além disso, como marketplace, o Framer oferece gerenciamento de perfis e portfólios, publicação e exclusão de obras, pesquisa e filtragem de catálogo, avaliação de obras (gostei / não gostei), sistema de seguidores, denúncias de obras ou usuários, carrinho de compras e fluxo de checkout simulado.
+Além disso, como marketplace, o Framer oferece gerenciamento de perfis e portfólios, publicação e exclusão de obras, pesquisa e filtragem de catálogo, avaliação de obras (gostei / não gostei), sistema de seguidores, denúncias de obras ou usuários, carrinho de compras, pedidos com comissão, planos de artista (Gratuito e Pro), estatísticas e fluxo de checkout com pagamento simulado.
 
 ## Objetivos
 
@@ -57,9 +57,21 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 - **Sistema de denúncias (`ReportModal`, `/api/reports`, `/api/moderation/reports`):**
   - Envio de denúncias contra obras ou usuários por contas autenticadas.
   - Fila dedicada no painel de moderação para análise e resolução (`resolved` ou `dismissed`) com nota de resolução.
-- **Carrinho e checkout (Front-End):**
-  - Carrinho isolado por usuário persistido no `localStorage` (`CartDrawer` e `cart.service.ts`).
-  - Tela de checkout (`CheckoutPage`) com opções de Cartão de Crédito, Pix e Boleto Bancário em **modo simulado** no front-end.
+- **Carrinho e checkout (`CartDrawer`, `CheckoutPage`, `/api/orders`):**
+  - Carrinho isolado por usuário persistido no `localStorage` (`CartDrawer` e `cart.service.ts`), com uma unidade por obra (cada obra é única). Obras já vendidas ou do próprio usuário são recusadas pelo back-end e removidas do carrinho com aviso.
+  - Tela de checkout (`CheckoutPage`) com opções de Cartão de Crédito, Pix e Boleto Bancário. O pedido é **persistido** (`POST /api/orders`), mas o pagamento continua em **modo simulado**: sempre aprovado, e o pedido nasce `pago`.
+  - Um carrinho com obras de vários artistas gera um subpedido por artista (`ArtistOrder`), cada um com a comissão, o valor líquido do artista e o repasse próprios.
+- **Planos de artista (`PlanPage`, `/api/users/me/plan`):**
+  - Planos Gratuito (comissão de 15%, até 10 obras ativas) e Pro (comissão de 10%, obras ilimitadas, R$ 24,90/mês). Os valores ficam centralizados em `backend/src/lib/plans.ts`.
+  - Consulta do plano (`GET /me/plan`), assinatura simulada do Pro (`POST /me/plan/subscribe`) e cancelamento ao fim do período pago (`POST /me/plan/cancel`).
+  - Limite de obras ativas aplicado na publicação e na reativação de obras; o Pro dá prioridade na fila de moderação (`moderation-queue.ts`), sem aparecer no painel de moderação.
+- **Pedidos e comissão (`OrdersPage`, `/api/orders`):**
+  - Aba de compras (`GET /mine`) e aba de vendas do artista (`GET /sales`), com status `pago`, `enviado`, `entregue`, `concluido`, `cancelado` e `reembolsado`.
+  - Ações por subpedido em `PATCH /artist-orders/:id/:action`: `ship`, `cancel`, `confirm-delivery`, `request-return`, `open-dispute` e `refund`.
+  - Comissão calculada sobre o preço da obra e gravada no subpedido no momento do pagamento (`commission.ts`); entrega automática 15 dias após o envio e liberação do repasse 7 dias após a entrega (`order-rules.ts`), aplicadas na leitura dos pedidos.
+- **Estatísticas do artista (`StatsPage`, `/api/users/me/stats`):**
+  - Visualizações, gostei / não gostei, vendas, receita líquida e taxa de conversão por obra e no total, além da evolução de seguidores.
+  - Visualizações registradas por `POST /api/artworks/:id/view` (não contam as do próprio artista).
 
 ## Tecnologias utilizadas
 
@@ -92,9 +104,9 @@ Desenvolver uma plataforma virtual especializada na comercialização de obras d
 
 O sistema está organizado em uma arquitetura cliente-servidor dividida em três camadas principais:
 
-- **Front-End (`frontend/`):** SPA em React + TypeScript + Vite responsável pela interface da vitrine, autenticação, perfis, moderação, denúncias, carrinho e checkout simulado.
+- **Front-End (`frontend/`):** SPA em React + TypeScript + Vite responsável pela interface da vitrine, autenticação, perfis, moderação, denúncias, carrinho, checkout, pedidos, planos e estatísticas.
 - **Back-End (`backend/`):** API REST em Node.js/Express (`src/server.ts`) com autenticação JWT, controle de acesso por papel (`comprador`, `artista`, `moderador`, `administrador`), validação com Zod, upload de arquivos estáticos (`/uploads`) e acesso ao banco via Prisma.
-- **Banco de Dados:** PostgreSQL gerenciado com Prisma Migrate (`backend/prisma/migrations/`), contendo os modelos `User`, `Artwork`, `CreativeProcessStep`, `ModeratorNotification`, `Follow` e `Report`.
+- **Banco de Dados:** PostgreSQL gerenciado com Prisma Migrate (`backend/prisma/migrations/`), contendo os modelos `User`, `Artwork`, `CreativeProcessStep`, `ModeratorNotification`, `Follow`, `Report`, `ArtworkRating`, `ArtworkView`, `Order`, `ArtistOrder` e `OrderItem`.
 
 ## Estrutura do projeto
 
@@ -110,10 +122,17 @@ framer/
 │   │   │   ├── artwork.controller.ts
 │   │   │   ├── auth.controller.ts
 │   │   │   ├── moderation.controller.ts
+│   │   │   ├── order.controller.ts
+│   │   │   ├── plan.controller.ts
 │   │   │   ├── report.controller.ts
 │   │   │   └── user.controller.ts
 │   │   ├── lib/
+│   │   │   ├── artist-stats.ts
+│   │   │   ├── commission.ts
 │   │   │   ├── date-format.ts
+│   │   │   ├── moderation-queue.ts
+│   │   │   ├── order-rules.ts
+│   │   │   ├── plans.ts
 │   │   │   ├── prisma.ts
 │   │   │   ├── staff-accounts.ts
 │   │   │   └── user-display.ts
@@ -126,11 +145,13 @@ framer/
 │   │   │   ├── artwork.routes.ts
 │   │   │   ├── auth.routes.ts
 │   │   │   ├── moderation.routes.ts
+│   │   │   ├── order.routes.ts
 │   │   │   ├── report.routes.ts
 │   │   │   └── user.routes.ts
 │   │   ├── schemas/
 │   │   │   ├── artwork.schema.ts
 │   │   │   ├── moderation.schema.ts
+│   │   │   ├── order.schema.ts
 │   │   │   └── report.schema.ts
 │   │   ├── app.controller.spec.ts
 │   │   ├── app.controller.ts
@@ -175,13 +196,19 @@ framer/
 │   │   │   ├── CheckoutPage.tsx
 │   │   │   ├── HomePage.tsx
 │   │   │   ├── ModeratorPage.tsx
-│   │   │   └── ProfilePage.tsx
+│   │   │   ├── OrdersPage.tsx
+│   │   │   ├── PlanPage.tsx
+│   │   │   ├── ProfilePage.tsx
+│   │   │   └── StatsPage.tsx
 │   │   ├── services/
 │   │   │   ├── api.ts
 │   │   │   ├── artwork.service.ts
 │   │   │   ├── cart.service.ts
 │   │   │   ├── moderation.service.ts
+│   │   │   ├── order.service.ts
+│   │   │   ├── plan.service.ts
 │   │   │   ├── report.service.ts
+│   │   │   ├── stats.service.ts
 │   │   │   └── user.service.ts
 │   │   ├── styles/
 │   │   │   ├── auth.css
@@ -217,9 +244,10 @@ Com o back-end em execução (por padrão em `http://localhost:3333`):
 
 - `GET /api/health` — verificação de status da API
 - `/api/auth` — `POST /signup`, `POST /login`, `POST /forgot-password`, `POST /reset-password`
-- `/api/users` — `GET /me`, `PATCH /me`, `PATCH /me/role`, `GET /:id/profile`, `POST /:id/follow`, `DELETE /:id/follow`
-- `/api/artworks` — `GET /`, `GET /:id`, `GET /artist/me`, `POST /`, `PATCH /:id`, `POST /:id/steps`, `DELETE /:id`
+- `/api/users` — `GET /me`, `PATCH /me`, `PATCH /me/role`, `GET /me/plan`, `POST /me/plan/subscribe`, `POST /me/plan/cancel`, `GET /me/stats`, `GET /:id/profile`, `POST /:id/follow`, `DELETE /:id/follow`
+- `/api/artworks` — `GET /`, `GET /:id`, `GET /artist/me`, `POST /`, `PATCH /:id`, `POST /:id/steps`, `POST /:id/view`, `DELETE /:id`
 - `/api/moderation` — `GET /submissions`, `PATCH /submissions/:id/review`, `PATCH /submissions/:id/notifications/read`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`, `GET /reports`, `PATCH /reports/:id/resolve`
+- `/api/orders` — `POST /`, `GET /mine`, `GET /sales`, `PATCH /artist-orders/:id/:action`
 - `/api/reports` — `POST /`
 - `/api/admin` (somente administrador) — `GET /moderators`, `POST /moderators`, `PATCH /moderators/:id`
 

@@ -11,6 +11,8 @@ import {
   hasEvidenceToReview,
   NO_EVIDENCE_TO_REVIEW_MESSAGE,
 } from '../lib/artwork-evidence';
+import { getEffectivePlan, PLAN_STATE_SELECT } from '../lib/plans';
+import { sortModerationQueue } from '../lib/moderation-queue';
 
 const NOTIFICATION_HAS_EVIDENCE = { artwork: HAS_EVIDENCE_FILTER };
 
@@ -40,8 +42,8 @@ function formatSubmissionResponse(artwork: any) {
     artistName: artwork.artist.name,
     artistHandle: generatedHandle,
     artistAvatar: artwork.artist.avatarUrl || defaultAvatar,
-    submittedAt: formatDateTimePt(artwork.createdAt),
-    submittedRelative: formatRelativeTimePt(artwork.createdAt),
+    submittedAt: formatDateTimePt(artwork.submittedAt),
+    submittedRelative: formatRelativeTimePt(artwork.submittedAt),
     status: artwork.moderationStatus,
     isUnread: unreadNotifications,
     creativeProcess: artwork.creativeProcess,
@@ -115,6 +117,7 @@ export class ModerationController {
                 name: true,
                 avatarUrl: true,
                 handle: true,
+                ...PLAN_STATE_SELECT,
               },
             },
             reviewedBy: {
@@ -131,7 +134,6 @@ export class ModerationController {
               select: { id: true, isRead: true },
             },
           },
-          orderBy: { createdAt: 'desc' },
         }),
         prisma.artwork.count({ where: HAS_EVIDENCE_FILTER }),
         prisma.artwork.count({
@@ -151,8 +153,19 @@ export class ModerationController {
         }),
       ]);
 
+      const now = new Date();
+      const queue = sortModerationQueue(
+        artworks.map((artwork) => ({
+          artwork,
+          status: artwork.moderationStatus,
+          submittedAt: artwork.submittedAt,
+          artistPlan: getEffectivePlan(artwork.artist, now),
+        })),
+        now
+      );
+
       return res.json({
-        submissions: artworks.map(formatSubmissionResponse),
+        submissions: queue.map(({ artwork }) => formatSubmissionResponse(artwork)),
         counts: {
           all: totalAll,
           pending: pendingCount,

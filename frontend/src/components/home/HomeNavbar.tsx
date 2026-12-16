@@ -2,6 +2,7 @@ import { KeyRound, Plus, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { ModeratorNotification } from '../../types/moderation';
 import ModeratorNotificationBell from '../moderation/ModeratorNotificationBell';
 import UserMenu from './UserMenu';
+import type { AccountView } from '../../types/plan';
 
 export type UserRole = 'comprador' | 'artista' | 'moderador' | 'administrador';
 
@@ -29,6 +30,7 @@ interface HomeNavbarProps {
   onOpenAdmin: () => void;
   onMarkAllNotificationsRead: () => void;
   onOpenMyProfile: () => void;
+  onOpenAccountView?: (view: AccountView) => void;
 }
 
 function HomeNavbar({
@@ -49,6 +51,7 @@ function HomeNavbar({
   onOpenAdmin,
   onMarkAllNotificationsRead,
   onOpenMyProfile,
+  onOpenAccountView,
 }: HomeNavbarProps) {
   return (
     <header className="sticky-top framer-navbar">
@@ -191,7 +194,9 @@ function HomeNavbar({
                   <UserMenu
                     userName={userName}
                     avatarUrl={userAvatarUrl}
+                    userRole={userRole}
                     onOpenProfile={onOpenMyProfile}
+                    onOpenAccountView={onOpenAccountView}
                     onLogout={onLogout}
                   />
                 )}

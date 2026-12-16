@@ -23,6 +23,18 @@ export interface AuthResponse {
 
 export const TOKEN_KEY = 'framer_token';
 
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+
+  constructor(message: string, status: number, data: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+  }
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -42,7 +54,11 @@ export async function apiRequest<T>(
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data?.message || 'Erro ao comunicar com o servidor.');
+    throw new ApiError(
+      data?.message || 'Erro ao comunicar com o servidor.',
+      response.status,
+      data
+    );
   }
 
   return data as T;

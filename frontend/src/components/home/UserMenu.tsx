@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, User } from 'lucide-react';
+import { BarChart3, ChevronDown, Crown, LogOut, Package, User } from 'lucide-react';
+import type { AccountView } from '../../types/plan';
 
 interface UserMenuProps {
   userName: string;
   avatarUrl: string;
+  userRole?: string;
   onOpenProfile: () => void;
+  onOpenAccountView?: (view: AccountView) => void;
   onLogout: () => void;
 }
 
-function UserMenu({ userName, avatarUrl, onOpenProfile, onLogout }: UserMenuProps) {
+function UserMenu({
+  userName,
+  avatarUrl,
+  userRole,
+  onOpenProfile,
+  onOpenAccountView,
+  onLogout,
+}: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +84,39 @@ function UserMenu({ userName, avatarUrl, onOpenProfile, onLogout }: UserMenuProp
             <User size={16} />
             Acessar perfil
           </button>
+          {onOpenAccountView && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleSelect(() => onOpenAccountView('orders'))}
+              className="framer-user-menu-item"
+            >
+              <Package size={16} />
+              Pedidos
+            </button>
+          )}
+          {userRole === 'artista' && onOpenAccountView && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleSelect(() => onOpenAccountView('plan'))}
+              className="framer-user-menu-item"
+            >
+              <Crown size={16} />
+              Meu plano
+            </button>
+          )}
+          {userRole === 'artista' && onOpenAccountView && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleSelect(() => onOpenAccountView('stats'))}
+              className="framer-user-menu-item"
+            >
+              <BarChart3 size={16} />
+              Estatísticas
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

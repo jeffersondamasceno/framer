@@ -6,6 +6,7 @@ import { artworkRoutes } from './routes/artwork.routes';
 import { moderationRoutes } from './routes/moderation.routes';
 import { reportRoutes } from './routes/report.routes';
 import { adminRoutes } from './routes/admin.routes';
+import { orderRoutes } from './routes/order.routes';
 import { UPLOADS_DIR } from './middlewares/upload.middleware';
 
 const app = express();
@@ -28,6 +29,7 @@ app.use('/api/artworks', artworkRoutes);
 app.use('/api/moderation', moderationRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/orders', orderRoutes);
 
 const PORT = Number(process.env.PORT) || 3333;
 app.listen(PORT, '0.0.0.0', () => {

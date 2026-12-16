@@ -49,6 +49,69 @@ describe('ModerationController', () => {
     }
   });
 
+  it('lista a obra do artista Pro primeiro e não expõe o plano', async () => {
+    const base = {
+      description: 'd',
+      category: 'c',
+      technique: 't',
+      dimensions: '1x1',
+      price: 10,
+      imageUrl: 'u',
+      moderationStatus: 'pending',
+      creativeProcess: [],
+      notifications: [],
+    };
+    const now = Date.now();
+    prismaMock.artwork.findMany.mockResolvedValue([
+      {
+        ...base,
+        id: 'gratuita',
+        title: 'Gratuita',
+        submittedAt: new Date(now - 24 * 3600 * 1000),
+        createdAt: new Date(now - 24 * 3600 * 1000),
+        artist: {
+          id: 'a1',
+          name: 'Ana',
+          avatarUrl: null,
+          handle: null,
+          plan: 'gratuito',
+          planPeriodEnd: null,
+          planCancelAtPeriodEnd: false,
+        },
+      },
+      {
+        ...base,
+        id: 'pro',
+        title: 'Pro',
+        submittedAt: new Date(now - 3600 * 1000),
+        createdAt: new Date(now - 3600 * 1000),
+        artist: {
+          id: 'a2',
+          name: 'Bia',
+          avatarUrl: null,
+          handle: null,
+          plan: 'pro',
+          planPeriodEnd: null,
+          planCancelAtPeriodEnd: false,
+        },
+      },
+    ]);
+
+    const res = makeRes();
+    await new ModerationController().listSubmissions(
+      { query: { status: 'all' } } as unknown as Request,
+      res
+    );
+
+    expect(res.body.submissions.map((s: any) => s.id)).toEqual(['pro', 'gratuita']);
+    for (const submission of res.body.submissions) {
+      for (const key of ['plan', 'artistPlan', 'planPeriodEnd', 'planCancelAtPeriodEnd']) {
+        expect(submission).not.toHaveProperty(key);
+      }
+    }
+    expect(prismaMock.artwork.findMany.mock.calls[0][0]).not.toHaveProperty('orderBy');
+  });
+
   it('o sino só mostra notificações de obras com etapas', async () => {
     const res = makeRes();
     await new ModerationController().listNotifications({} as Request, res);

@@ -43,6 +43,27 @@ enum RatingValue {
   dislike
 }
 
+enum ArtistPlan {
+  gratuito
+  pro
+}
+
+enum ArtistOrderStatus {
+  aguardando_pagamento
+  pago
+  enviado
+  entregue
+  concluido
+  cancelado
+  reembolsado
+}
+
+enum PaymentMethod {
+  credit_card
+  pix
+  boleto
+}
+
 model User {
   id               String    @id @default(uuid())
   name             String
@@ -55,6 +76,9 @@ model User {
   isActive         Boolean   @default(true) @map("is_active")
   resetToken       String?   @map("reset_token")
   resetTokenExpiry DateTime? @map("reset_token_expiry")
+  plan             ArtistPlan @default(gratuito)
+  planPeriodEnd    DateTime? @map("plan_period_end")
+  planCancelAtPeriodEnd Boolean @default(false) @map("plan_cancel_at_period_end")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
@@ -66,6 +90,8 @@ model User {
   reportsReceived   Report[]  @relation("ReportsReceived")
   reportsResolved   Report[]  @relation("ReportsResolved")
   artworkRatings    ArtworkRating[]
+  orders            Order[]
+  sales             ArtistOrder[]
 
   @@map("users")
 }
@@ -85,6 +111,7 @@ model Artwork {
   moderationReasons   String[]         @default([]) @map("moderation_reasons")
   moderationChecklist String[]         @default([]) @map("moderation_checklist")
   reviewedAt          DateTime?        @map("reviewed_at")
+  submittedAt         DateTime         @default(now()) @map("submitted_at")
   createdAt           DateTime         @default(now()) @map("created_at")
   updatedAt           DateTime         @updatedAt @map("updated_at")
 
@@ -98,6 +125,8 @@ model Artwork {
   notifications       ModeratorNotification[]
   reports             Report[]
   ratings             ArtworkRating[]
+  orderItems          OrderItem[]
+  views               ArtworkView[]
 
   @@map("artworks")
 }
@@ -186,4 +215,78 @@ model ArtworkRating {
   @@id([userId, artworkId])
   @@index([artworkId, value])
   @@map("artwork_ratings")
+}
+
+model ArtworkView {
+  id        String   @id @default(uuid())
+  artworkId String   @map("artwork_id")
+  viewerId  String?  @map("viewer_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  artwork Artwork @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  @@index([artworkId, createdAt])
+  @@index([viewerId, artworkId])
+  @@map("artwork_views")
+}
+
+model Order {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  buyerId       String        @map("buyer_id")
+  paymentMethod PaymentMethod @map("payment_method")
+  total         Float
+  shipping      Json
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  buyer        User          @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  artistOrders ArtistOrder[]
+
+  @@index([buyerId])
+  @@map("orders")
+}
+
+model ArtistOrder {
+  id               String            @id @default(uuid())
+  orderId          String            @map("order_id")
+  artistId         String            @map("artist_id")
+  status           ArtistOrderStatus @default(pago)
+  commissionRate   Float             @map("commission_rate")
+  subtotal         Float
+  commissionAmount Float             @map("commission_amount")
+  artistNetAmount  Float             @map("artist_net_amount")
+  trackingCode     String?           @map("tracking_code")
+  paidAt           DateTime          @default(now()) @map("paid_at")
+  shippedAt        DateTime?         @map("shipped_at")
+  deliveredAt      DateTime?         @map("delivered_at")
+  payoutReleasedAt DateTime?         @map("payout_released_at")
+  cancelledAt      DateTime?         @map("cancelled_at")
+  refundedAt       DateTime?         @map("refunded_at")
+  disputeOpenedAt  DateTime?         @map("dispute_opened_at")
+  disputeReason    String?           @map("dispute_reason")
+
+  order  Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  artist User        @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  items  OrderItem[]
+
+  @@index([artistId, status])
+  @@index([orderId])
+  @@map("artist_orders")
+}
+
+model OrderItem {
+  id               String  @id @default(uuid())
+  artistOrderId    String  @map("artist_order_id")
+  artworkId        String? @map("artwork_id")
+  title            String
+  imageUrl         String  @map("image_url")
+  price            Float
+  commissionAmount Float   @map("commission_amount")
+  netAmount        Float   @map("net_amount")
+
+  artistOrder ArtistOrder @relation(fields: [artistOrderId], references: [id], onDelete: Cascade)
+  artwork     Artwork?    @relation(fields: [artworkId], references: [id], onDelete: SetNull)
+
+  @@index([artistOrderId])
+  @@map("order_items")
 }

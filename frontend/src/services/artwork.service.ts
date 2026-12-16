@@ -77,3 +77,11 @@ export async function addArtworkEvidence(
     throw new EvidenceSavedError();
   }
 }
+
+export async function registerArtworkView(artworkId: string): Promise<void> {
+  try {
+    await apiRequest<void>(`/artworks/${artworkId}/view`, { method: 'POST' });
+  } catch {
+    // Visualização é métrica secundária: falhas não devem afetar a navegação.
+  }
+}

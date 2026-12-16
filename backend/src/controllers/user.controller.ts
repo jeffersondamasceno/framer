@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { resolveAvatarUrl, resolveHandle } from '../lib/user-display';
 import { canSwitchOwnRole, SELF_ASSIGNABLE_ROLES } from '../lib/staff-accounts';
-import { formatArtworksWithRatings } from './artwork.controller';
+import { formatArtworksWithRatings, getRatingSummaries } from './artwork.controller';
+import { syncTimeRules } from './order.controller';
+import { roundMoney } from '../lib/commission';
+import { buildFollowerSeries, conversionRate } from '../lib/artist-stats';
 
 const updateRoleSchema = z.object({
   role: z.enum(SELF_ASSIGNABLE_ROLES, {
@@ -303,6 +306,96 @@ export class UserController {
     } catch (error) {
       console.error('Erro ao deixar de seguir usuário:', error);
       res.status(500).json({ message: 'Erro interno ao deixar de seguir.' });
+    }
+  }
+
+  static async getMyStats(req: Request, res: Response): Promise<void> {
+    try {
+      const artistId = req.user!.userId;
+
+      const [artworks, followRows, rawOrders] = await Promise.all([
+        prisma.artwork.findMany({
+          where: { artistId },
+          select: { id: true, title: true, imageUrl: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.follow.findMany({
+          where: { followingId: artistId },
+          select: { createdAt: true },
+        }),
+        prisma.artistOrder.findMany({
+          where: { artistId },
+          include: { items: true },
+        }),
+      ]);
+
+      const artistOrders = await syncTimeRules(rawOrders);
+      const artworkIds = artworks.map((a) => a.id);
+
+      const [viewGroups, ratings] = await Promise.all([
+        artworkIds.length === 0
+          ? Promise.resolve([])
+          : prisma.artworkView.groupBy({
+              by: ['artworkId'],
+              where: { artworkId: { in: artworkIds } },
+              _count: true,
+            }),
+        getRatingSummaries(artworkIds),
+      ]);
+      const viewsByArtwork = new Map(
+        viewGroups.map((g) => [g.artworkId, g._count as number]),
+      );
+
+      const INVALID_SALE = ['cancelado', 'reembolsado', 'aguardando_pagamento'];
+      const netByArtwork = new Map<string, number>();
+      let sales = 0;
+      let netRevenue = 0;
+      let releasedRevenue = 0;
+      for (const order of artistOrders) {
+        if (INVALID_SALE.includes(order.status)) continue;
+        for (const item of order.items) {
+          sales += 1;
+          netRevenue += item.netAmount;
+          if (order.status === 'concluido') releasedRevenue += item.netAmount;
+          if (item.artworkId) netByArtwork.set(item.artworkId, item.netAmount);
+        }
+      }
+
+      const artworkStats = artworks.map((a) => {
+        const rating = ratings.get(a.id);
+        return {
+          id: a.id,
+          title: a.title,
+          imageUrl: a.imageUrl,
+          views: viewsByArtwork.get(a.id) ?? 0,
+          likes: rating?.likesCount ?? 0,
+          dislikes: rating?.dislikesCount ?? 0,
+          sold: netByArtwork.has(a.id),
+          netAmount: netByArtwork.get(a.id) ?? null,
+        };
+      });
+
+      const views = artworkStats.reduce((sum, a) => sum + a.views, 0);
+      res.status(200).json({
+        totals: {
+          views,
+          likes: artworkStats.reduce((sum, a) => sum + a.likes, 0),
+          dislikes: artworkStats.reduce((sum, a) => sum + a.dislikes, 0),
+          sales,
+          netRevenue: roundMoney(netRevenue),
+          releasedRevenue: roundMoney(releasedRevenue),
+          conversionRate: conversionRate(sales, views),
+          followers: followRows.length,
+        },
+        artworks: artworkStats,
+        followersSeries: buildFollowerSeries(
+          followRows.map((f) => f.createdAt),
+          new Date(),
+        ),
+      });
+    } catch (error) {
+      console.error('Erro ao buscar estatísticas do artista:', error);
+      res.status(500).json({ message: 'Erro interno ao buscar estatísticas.' });
     }
   }
 }
