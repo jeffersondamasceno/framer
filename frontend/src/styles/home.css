@@ -132,6 +132,11 @@
   background: var(--framer-primary);
 }
 
+.framer-price-input.is-invalid {
+  background-image: none;
+  padding-right: 0.5rem;
+}
+
 .framer-check:checked {
   background-color: var(--framer-primary);
   border-color: var(--framer-primary);

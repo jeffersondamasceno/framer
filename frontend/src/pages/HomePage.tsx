@@ -62,6 +62,7 @@ import {
   saveUserCart,
 } from '../services/cart.service';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { parsePriceInput } from '../utils/priceFilter';
 import '../styles/home.css';
 
 const PROFILE_HASH_PATTERN = /^#\/perfil\/([\w-]+)$/;
@@ -91,7 +92,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todas');
-  const [maxPrice, setMaxPrice] = useState<number>(1500);
+  const [minPriceInput, setMinPriceInput] = useState('');
+  const [maxPriceInput, setMaxPriceInput] = useState('');
   const [onlyDocumentedProcess, setOnlyDocumentedProcess] =
     useState<boolean>(false);
   const [onlyVerifiedSeal, setOnlyVerifiedSeal] = useState<boolean>(false);
@@ -375,6 +377,9 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
   };
 
   const filteredArtworks = useMemo(() => {
+    const minPrice = parsePriceInput(minPriceInput);
+    const maxPrice = parsePriceInput(maxPriceInput);
+
     return artworks.filter((art) => {
       const matchesSearch =
         art.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -382,7 +387,9 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
         art.technique.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesCategory =
         selectedCategory === 'Todas' || art.category === selectedCategory;
-      const matchesPrice = art.price <= maxPrice;
+      const matchesPrice =
+        (minPrice === null || art.price >= minPrice) &&
+        (maxPrice === null || art.price <= maxPrice);
       const matchesProcess = !onlyDocumentedProcess || art.hasDocumentedProcess;
       const hasSeal =
         art.hasHumanAuthorshipSeal ?? art.moderationStatus === 'approved';
@@ -400,7 +407,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
     artworks,
     searchQuery,
     selectedCategory,
-    maxPrice,
+    minPriceInput,
+    maxPriceInput,
     onlyDocumentedProcess,
     onlyVerifiedSeal,
   ]);
@@ -754,11 +762,13 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
           <main className="container py-5 flex-grow-1">
             <CatalogFilters
               selectedCategory={selectedCategory}
-              maxPrice={maxPrice}
+              minPriceInput={minPriceInput}
+              maxPriceInput={maxPriceInput}
               onlyDocumentedProcess={onlyDocumentedProcess}
               onlyVerifiedSeal={onlyVerifiedSeal}
               onSelectCategory={setSelectedCategory}
-              onMaxPriceChange={setMaxPrice}
+              onMinPriceInputChange={setMinPriceInput}
+              onMaxPriceInputChange={setMaxPriceInput}
               onToggleDocumentedProcess={setOnlyDocumentedProcess}
               onToggleVerifiedSeal={setOnlyVerifiedSeal}
             />
@@ -789,7 +799,8 @@ function HomePage({ onNavigateToAuth }: HomePageProps) {
                   onClick={() => {
                     setSearchQuery('');
                     setSelectedCategory('Todas');
-                    setMaxPrice(1500);
+                    setMinPriceInput('');
+                    setMaxPriceInput('');
                     setOnlyDocumentedProcess(false);
                     setOnlyVerifiedSeal(false);
                   }}
